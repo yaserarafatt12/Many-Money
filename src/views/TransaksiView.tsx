@@ -1,4 +1,4 @@
-import { Funding, LimitSummary } from '../components/BudgetSummary';
+import { LimitSummary } from '../components/BudgetSummary';
 import { monthName, shiftMonth, validDate } from '../utils/periods';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -465,21 +465,70 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
           ))}
         </section>
       )}
-      {subTab !== 'deskripsi' && <div className="pb-3 space-y-2">
-        {subTab !== 'bulanan' && <Funding onEdit={onEditTransaction} />}
-        <div className="flex items-center justify-between gap-2 px-1 text-[12px] tabular-nums">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="font-semibold" style={{ color: 'var(--sys-green)' }}>+{formatMoney(totals.income, settings.currency, true, dec)}</span>
-            <span className="font-semibold" style={{ color: 'var(--sys-red)' }}>-{formatMoney(totals.expense, settings.currency, true, dec)}</span>
+      {subTab !== 'deskripsi' && (() => {
+        const savedPct =
+          totals.income > 0
+            ? Math.max(0, Math.min(100, Math.round((totals.net / totals.income) * 100)))
+            : 0;
+        const savedColor =
+          totals.net < 0
+            ? 'var(--sys-red)'
+            : savedPct < 20
+              ? 'var(--sys-orange)'
+              : 'var(--sys-green)';
+        return (
+          <div className="px-1 pt-1 pb-5">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                Saldo Periode
+              </span>
+              {totals.income > 0 && (
+                <span
+                  className="text-[12px] font-semibold tabular-nums"
+                  style={{ color: savedColor }}
+                >
+                  {savedPct}% tersisa
+                </span>
+              )}
+            </div>
+
+            <div className="text-[40px] font-bold tabular-nums tracking-[-0.035em] leading-[1.08] mb-3.5">
+              {formatMoney(totals.net, settings.currency, true, dec)}
+            </div>
+
+            <div className="h-[4px] w-full rounded-full ios-input-well overflow-hidden mb-3">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${totals.income > 0 ? Math.max(3, savedPct) : 0}%`,
+                  backgroundColor: savedColor,
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[13px] tabular-nums">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[var(--text-secondary)]">Masuk</span>
+                <span className="font-semibold" style={{ color: 'var(--sys-green)' }}>
+                  {formatMoney(totals.income, settings.currency, true, dec)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[var(--text-secondary)]">Keluar</span>
+                <span className="font-semibold" style={{ color: 'var(--sys-red)' }}>
+                  {formatMoney(totals.expense, settings.currency, true, dec)}
+                </span>
+              </div>
+            </div>
+
+            {(hasActiveFilter || searchQuery || onlyFavorites) && (
+              <p className="type-note mt-2">
+                Hasil filter daftar ({periodTransactions.length})
+              </p>
+            )}
           </div>
-          {subTab === 'bulanan' && (
-            <span className="text-[var(--text-secondary)] font-semibold">{year} · {formatMoney(totals.net, settings.currency, true, dec)}</span>
-          )}
-        </div>
-        {(hasActiveFilter || searchQuery || onlyFavorites) && <p className="type-note px-1">
-          Hasil filter daftar ({periodTransactions.length})
-        </p>}
-      </div>}
+        );
+      })()}
 
       {/* Compact Native iOS Segmented Control */}
       <div className="mb-5">

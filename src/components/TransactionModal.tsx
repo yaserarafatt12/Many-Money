@@ -7,7 +7,7 @@ import { LiquidGlassTabs } from './LiquidGlassTabs';
 import { CategoryBadge } from './CategoryIcon';
 import { parseMoney, calculate, units } from '../utils/money';
 import { transactionError } from '../utils/ledger';
-import { monthName, periodOf, periodRange, shiftMonth, validDate, validMonth } from '../utils/periods';
+import { monthName, periodOf, shiftMonth, validDate } from '../utils/periods';
 import { CURRENCIES, formatMoney, toISODate } from '../utils/format';
 import { parseReceiptText, parseVoiceToTransaction } from '../utils/smartParser';
 
@@ -63,8 +63,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     amount: row.input.trim() ? parseMoney(row.input, settings.currency) ?? 0 : computed ?? 0,
   })) : undefined;
   const remaining = (units(computed ?? 0) - (allocations ?? []).reduce((sum,r) => sum + units(r.amount),0)) / 100;
-  const editSplit = (index: number, patch: Partial<Split>) =>
-    setSplits(prev => prev.map((r,i) => i === index ? {...r,...patch} : r));
 
   // Free On-Device Voice & Receipt OCR State
   const [isListening, setIsListening] = useState(false);
@@ -751,8 +749,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
 
             {type === 'income' && period && (
-              <div className="mb-4 space-y-2">
-                <span className="type-label font-medium text-[var(--text-secondary)] block px-0.5">
+              <div className="mb-4">
+                <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
                   Untuk bulan
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -780,72 +778,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   >
                     {monthName(shiftMonth(period, 1))}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setSplits(prev => [...prev, { period: prev.at(-1)?.period ?? period, input: '' }])}
-                    className="px-3 py-2 rounded-[12px] type-note font-semibold ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition active:scale-95"
-                  >
-                    + Bagi
-                  </button>
                 </div>
-                {splits.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    {splits.map((row, i) => (
-                      <div key={i} className="grid grid-cols-2 gap-2 p-2.5 rounded-[12px] ios-input-well type-note">
-                        <input
-                          type="month"
-                          className="col-span-2 bg-transparent text-[var(--text-primary)] outline-none"
-                          aria-label="Periode tujuan"
-                          min={period}
-                          value={row.period}
-                          onChange={e => editSplit(i, { period: e.target.value })}
-                        />
-                        <label className="text-[var(--text-secondary)]">
-                          Jumlah
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            className="w-full bg-transparent text-[var(--text-primary)] outline-none pt-0.5"
-                            placeholder="Semua"
-                            value={row.input}
-                            onChange={e => editSplit(i, { input: e.target.value })}
-                          />
-                        </label>
-                        <label className="text-[var(--text-secondary)]">
-                          Pos
-                          <select
-                            className="w-full bg-transparent text-[var(--text-primary)] outline-none pt-0.5"
-                            value={row.categoryId ?? ''}
-                            onChange={e => editSplit(i, { categoryId: e.target.value })}
-                          >
-                            <option value="">Belum dibagi</option>
-                            {categories.filter(c => c.type === 'expense').map(c => (
-                              <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setSplits(prev => prev.filter((_, j) => i !== j))}
-                          className="col-span-2 text-left text-[11px] font-semibold"
-                          style={{ color: 'var(--sys-red)' }}
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    ))}
-                    {allocations?.map((a, i) => validMonth(a.period) && (
-                      <p key={i} className="type-note text-[var(--text-secondary)] px-0.5">
-                        {monthName(a.period)} → {fmt(a.amount)}
-                      </p>
-                    ))}
-                    {allocations && remaining > 0 && (
-                      <p className="type-note text-[var(--text-secondary)] px-0.5">
-                        Sisa {monthName(period)}: {fmt(remaining)}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
