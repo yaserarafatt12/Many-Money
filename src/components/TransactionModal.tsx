@@ -5,7 +5,10 @@ import { Transaction, TransactionType } from '../types';
 import { useMoneyStore } from '../store/useMoneyStore';
 import { LiquidGlassTabs } from './LiquidGlassTabs';
 import { CategoryBadge } from './CategoryIcon';
-import { CURRENCIES, toISODate } from '../utils/format';
+import { parseMoney, calculate, units } from '../utils/money';
+import { transactionError } from '../utils/ledger';
+import { monthName, periodOf, periodRange, shiftMonth, validDate, validMonth } from '../utils/periods';
+import { CURRENCIES, formatMoney, toISODate } from '../utils/format';
 import { parseReceiptText, parseVoiceToTransaction } from '../utils/smartParser';
 
 interface TransactionModalProps {
@@ -16,20 +19,7 @@ interface TransactionModalProps {
   onClose: () => void;
 }
 
-function safeEvalMath(expr: string): number | null {
-  const cleaned = expr.replace(/[^0-9.+\-*/() ]/g, '').trim();
-  if (!cleaned) return null;
-  try {
-    // eslint-disable-next-line no-new-func
-    const val = Function(`"use strict"; return (${cleaned})`)();
-    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
-      return Math.round(val * 100) / 100;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+type Split = { period: string; input: string; categoryId?: string };
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   open,
@@ -63,6 +53,19 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [repeatFreq, setRepeatFreq] = useState<'none' | 'weekly' | 'monthly' | 'yearly'>('none');
   const [showCalc, setShowCalc] = useState(false);
 
+  const [splits, setSplits] = useState<Split[]>([]);
+  const [attempted, setAttempted] = useState(false);
+  const period = validDate(date) ? periodOf(date, settings) : '';
+  const computed = showCalc ? calculate(amountInput, settings.currency) : parseMoney(amountInput, settings.currency);
+  const fmt = (n: number) => formatMoney(n, settings.currency, true, settings.showDecimals);
+  const allocations = type === 'income' && splits.length ? splits.map(row => ({
+    period: row.period, categoryId: row.categoryId || undefined,
+    amount: row.input.trim() ? parseMoney(row.input, settings.currency) ?? 0 : computed ?? 0,
+  })) : undefined;
+  const remaining = (units(computed ?? 0) - (allocations ?? []).reduce((sum,r) => sum + units(r.amount),0)) / 100;
+  const editSplit = (index: number, patch: Partial<Split>) =>
+    setSplits(prev => prev.map((r,i) => i === index ? {...r,...patch} : r));
+
   // Free On-Device Voice & Receipt OCR State
   const [isListening, setIsListening] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
@@ -79,6 +82,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    setAttempted(false);
+    setRepeatFreq('none');
+    setSplits(editingTx?.allocations?.map(r => ({...r, input: String(r.amount)})) ?? []);
     if (editingTx) {
       setType(editingTx.type);
       setAmountInput(String(editingTx.amount));
@@ -133,7 +139,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   }, [open, editingTx, defaultDate]);
 
   const applyDraft = (draft: ReturnType<typeof parseVoiceToTransaction>, sourceLabel: string) => {
-    if (draft.type) setType(draft.type);
+    if (draft.currency && draft.currency !== settings.currency) {
+      window.alert('Mata uang catatan ' + draft.currency + ' berbeda dari buku ' + settings.currency + '.');
+      return;
+    }
+    if (draft.confirmDirection) {
+      setType(window.confirm('Uang saku ini diterima? OK untuk pemasukan, Batal untuk pengeluaran.') ? 'income' : 'expense');
+    } else if (draft.type) setType(draft.type);
+    if (draft.type === 'transfer') {
+      setAccountId(draft.accountId ?? '');
+      setToAccountId(draft.toAccountId ?? '');
+    }
     if (draft.amount && draft.amount > 0) setAmountInput(String(draft.amount));
     if (draft.title) setTitle(draft.title);
     if (draft.categoryId) setCategoryId(draft.categoryId);
@@ -348,12 +364,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
   }, [type, filteredCategories, categoryId]);
 
-  const handleSave = () => {
-    const computed = safeEvalMath(amountInput);
-    if (!computed || computed <= 0) return;
-    const payload = {
-      type,
-      amount: computed,
+  const payload: Omit<Transaction,'id'> = {
+      type, allocations,
+      amount: computed ?? 0,
       date,
       time,
       categoryId: type === 'transfer' ? '' : categoryId,
@@ -369,6 +382,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       tags: selectedTags.length ? selectedTags : undefined,
     };
 
+  const error = remaining < 0 ? 'Kurang ' + fmt(-remaining) + '. Sesuaikan pembagian.' :
+    transactionError(payload, {accounts, categories, settings});
+
+  const handleSave = () => {
+    setAttempted(true);
+    if (error) return;
+    if (editingTx?.allocations?.length && type !== 'income' &&
+        !window.confirm('Perubahan ini akan melepas seluruh alokasi pemasukan. Lanjutkan?')) return;
     if (editingTx) {
       updateTransaction(editingTx.id, payload);
     } else {
@@ -397,7 +418,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     } else if (key === '⌫') {
       setAmountInput((p) => p.slice(0, -1));
     } else if (key === '=') {
-      const res = safeEvalMath(amountInput);
+      const res = calculate(amountInput, settings.currency);
       if (res !== null) setAmountInput(String(res));
     } else {
       setAmountInput((p) => p + key);
@@ -485,7 +506,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <div className="w-9 h-1 rounded-full bg-[var(--text-tertiary)]/50 mx-auto mb-3 sm:hidden" />
 
               <div className="flex items-center justify-between">
-                <h2 className="text-[17px] font-bold">
+                <h2 className="type-section font-bold">
                   {editingTx ? 'Edit Transaksi' : 'Transaksi Baru'}
                 </h2>
                 <div className="flex items-center gap-2">
@@ -533,6 +554,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (!window.confirm('Hapus ' + editingTx.title + ' ' + fmt(editingTx.amount) + '?' +
+                          (editingTx.allocations ?? []).map(a => '\nAlokasi ' + monthName(a.period) + ' berkurang ' + fmt(a.amount)).join(''))) return;
                         deleteTransaction(editingTx.id);
                         onClose();
                       }}
@@ -583,21 +606,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               {!editingTx && (isListening || ocrProgress !== null || smartStatus || showQuickText) && (
                 <div className="mb-3 space-y-2">
                   {isListening && (
-                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2.5 text-[12.5px] font-medium">
+                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2.5 type-label font-medium">
                       <span className="font-bold">Mendengarkan: </span>
                       {voiceTranscript || 'Ucapkan mis. "Sarapan 10 le"...'}
                     </div>
                   )}
 
                   {ocrProgress !== null && (
-                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2 text-[12.5px] font-semibold flex items-center gap-2">
+                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2 type-label font-semibold flex items-center gap-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Membaca struk... {ocrProgress}%</span>
                     </div>
                   )}
 
                   {smartStatus && !isListening && ocrProgress === null && (
-                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2 flex items-center gap-2 text-[12px] font-semibold shadow-sm">
+                    <div className="rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] px-3.5 py-2 flex items-center gap-2 type-label font-semibold shadow-sm">
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{smartStatus}</span>
                     </div>
@@ -616,12 +639,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                           }
                         }}
                         placeholder='Ketik / dikte: "Sarapan 10 le"'
-                        className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2 text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+                        className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2 type-note outline-none placeholder:text-[var(--text-tertiary)]"
                       />
                       <button
                         type="button"
                         onClick={handleApplyQuickText}
-                        className="px-3.5 py-2 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12.5px] font-semibold shrink-0"
+                        className="px-3.5 py-2 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold shrink-0"
                       >
                         Isi
                       </button>
@@ -630,9 +653,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 </div>
               )}
 
+            {!editingTx && <button type="button" className="type-note font-semibold mb-2" onClick={() => setShowQuickText(v => !v)}>
+              {showQuickText ? 'Tutup ketik cepat' : 'Ketik cepat'}
+            </button>}
             {/* Amount Box */}
             <div className="rounded-[16px] ios-input-well p-4 mb-4">
-              <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)] mb-1">
+              <div className="flex items-center justify-between type-label text-[var(--text-secondary)] mb-1">
                 <span>Nominal ({settings.currency})</span>
                 <button
                   type="button"
@@ -645,16 +671,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 </button>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-2xl font-bold text-[var(--text-secondary)]">
+                <span className="type-page font-bold text-[var(--text-secondary)]">
                   {currencyMeta.symbol}
                 </span>
                 <input
                   type="text"
                   inputMode="decimal"
+                  aria-label="Nominal"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   placeholder={settings.showDecimals ? '0.00' : '0'}
-                  className="w-full bg-transparent text-[32px] font-bold tabular-nums outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full bg-transparent type-amount font-bold tabular-nums outline-none placeholder:text-[var(--text-tertiary)]"
                 />
               </div>
 
@@ -684,7 +711,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       key={k}
                       type="button"
                       onClick={() => appendCalc(k)}
-                      className={`py-2.5 rounded-[10px] text-sm font-semibold transition active:opacity-70 ${
+                      className={`py-2.5 rounded-[10px] type-note font-semibold transition active:opacity-70 ${
                         k === '='
                           ? 'col-span-3 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                           : 'ios-card'
@@ -700,33 +727,72 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             {/* Date & Time */}
             <div className="grid grid-cols-2 gap-2.5 mb-3">
               <label className="rounded-[12px] ios-input-well px-3.5 py-2.5 block">
-                <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                   Tanggal
                 </span>
                 <input
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full bg-transparent text-[14px] font-medium outline-none"
+                  className="w-full bg-transparent type-note font-medium outline-none"
                 />
               </label>
               <label className="rounded-[12px] ios-input-well px-3.5 py-2.5 block">
-                <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                   Waktu
                 </span>
                 <input
                   type="time"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
-                  className="w-full bg-transparent text-[14px] font-medium outline-none"
+                  className="w-full bg-transparent type-note font-medium outline-none"
                 />
               </label>
             </div>
 
+            {type === 'income' && period && (
+              <section className="allocation mb-4 space-y-2 type-note">
+                <h3 className="type-section">Untuk anggaran</h3>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={!splits.length} onClick={() => setSplits([])}>
+                    {monthName(period)}
+                  </button>
+                  <button type="button" aria-pressed={splits.length === 1 && splits[0].period === shiftMonth(period,1)}
+                    onClick={() => setSplits([{period: shiftMonth(period,1), input: ''}])}>
+                    {monthName(shiftMonth(period,1))}
+                  </button>
+                </div>
+                {!splits.length && <p>{periodRange(period, settings).label}</p>}
+                {splits.map((row,i) => (
+                  <div key={i} className="grid grid-cols-2 gap-2 py-2 border-t ios-divider">
+                    <input type="month" className="col-span-2" aria-label="Periode tujuan" min={period}
+                      value={row.period} onChange={e => editSplit(i,{period:e.target.value})} />
+                    {validMonth(row.period) && <span className="col-span-2">{periodRange(row.period,settings).label}</span>}
+                    <label>Disisihkan
+                      <input type="text" inputMode="decimal" className="w-full" placeholder="Seluruhnya"
+                        value={row.input} onChange={e => editSplit(i,{input:e.target.value})} />
+                    </label>
+                    <label>Pos
+                      <select className="w-full" value={row.categoryId ?? ''} onChange={e => editSplit(i,{categoryId:e.target.value})}>
+                        <option value="">Belum dibagi</option>
+                        {categories.filter(c => c.type === 'expense').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </label>
+                    <button type="button" onClick={() => setSplits(prev => prev.filter((_,j) => i !== j))}>Lepas bagian</button>
+                  </div>
+                ))}
+                <button type="button" onClick={() => setSplits(prev => [...prev, {period: prev.at(-1)?.period ?? period, input: ''}])}>
+                  + Bagi dana
+                </button>
+                {allocations?.map((a,i) => validMonth(a.period) && <p key={i}>{monthName(a.period)} → {fmt(a.amount)}</p>)}
+                {allocations && remaining > 0 && <p>Sisa untuk {monthName(period)} {fmt(remaining)}</p>}
+              </section>
+            )}
+
             {/* Account Pill Selector (Replaces broken OS <select> popup) */}
             <div className="space-y-3 mb-4">
               <div>
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
+                <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
                   {type === 'transfer' ? 'Dari Aset' : 'Aset'}
                 </span>
                 <div className="flex flex-wrap gap-2">
@@ -737,7 +803,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         key={a.id}
                         type="button"
                         onClick={() => setAccountId(a.id)}
-                        className={`px-3.5 py-2 rounded-[12px] text-[13.5px] font-semibold transition active:scale-95 ${
+                        className={`px-3.5 py-2 rounded-[12px] type-note font-semibold transition active:scale-95 ${
                           selected
                             ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                             : 'ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -752,7 +818,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
               {type === 'transfer' && (
                 <div>
-                  <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
+                  <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
                     Ke Aset
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -762,8 +828,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         <button
                           key={a.id}
                           type="button"
+                          disabled={a.id === accountId}
                           onClick={() => setToAccountId(a.id)}
-                          className={`px-3.5 py-2 rounded-[12px] text-[13.5px] font-semibold transition active:scale-95 ${
+                          className={`px-3.5 py-2 rounded-[12px] type-note font-semibold transition active:scale-95 ${
                             selected
                               ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                               : 'ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -781,7 +848,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             {/* Category Grid */}
             {type !== 'transfer' && (
               <div className="mb-4">
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
+                <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
                   Kategori
                 </span>
                 <div className="grid grid-cols-4 gap-2">
@@ -803,7 +870,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                           type={type === 'income' ? 'income' : 'expense'}
                           size="sm"
                         />
-                        <span className="text-[11px] font-medium truncate w-full text-center">
+                        <span className="type-label font-medium truncate w-full text-center">
                           {cat.name}
                         </span>
                       </button>
@@ -816,7 +883,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             {/* Notes */}
             <div className="space-y-2.5 mb-4">
               <label className="rounded-[12px] ios-input-well px-3.5 py-2.5 block">
-                <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                   Catatan
                 </span>
                 <input
@@ -830,7 +897,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     }
                   }}
                   placeholder="Tulis catatan..."
-                  className="w-full bg-transparent text-[14.5px] font-medium outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full bg-transparent type-note font-medium outline-none placeholder:text-[var(--text-tertiary)]"
                 />
               </label>
 
@@ -840,7 +907,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   onClick={() =>
                     applyDraft(inlineParsedNote, `Terisi otomatis dari "${title.trim()}"`)
                   }
-                  className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] flex items-center justify-between text-[12.5px] font-bold shadow-md transition active:scale-[0.99]"
+                  className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] flex items-center justify-between type-label font-bold shadow-md transition active:scale-[0.99]"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -865,10 +932,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                           setAmountInput(String(s.lastAmount));
                         }
                       }}
-                      className="w-full px-3.5 py-2 rounded-[12px] ios-input-well flex items-center justify-between text-[12.5px] active:scale-[0.99] transition"
+                      className="w-full px-3.5 py-2 rounded-[12px] ios-input-well flex items-center justify-between type-label active:scale-[0.99] transition"
                     >
                       <span className="font-semibold truncate">{s.title}</span>
-                      <span className="text-[11.5px] text-[var(--text-secondary)] shrink-0 ml-2">
+                      <span className="type-label text-[var(--text-secondary)] shrink-0 ml-2">
                         {currencyMeta.symbol} {s.lastAmount.toLocaleString('id-ID')} · Pakai
                       </span>
                     </button>
@@ -877,7 +944,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               )}
 
               <label className="rounded-[12px] ios-input-well px-3.5 py-2.5 block">
-                <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                   Deskripsi (opsional)
                 </span>
                 <input
@@ -885,14 +952,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Detail ekstra..."
-                  className="w-full bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full bg-transparent type-note outline-none placeholder:text-[var(--text-tertiary)]"
                 />
               </label>
             </div>
 
             {settings.tags.length > 0 && (
               <div className="mb-5">
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-1.5 px-0.5">
+                <span className="type-label font-medium text-[var(--text-secondary)] block mb-1.5 px-0.5">
                   Tag
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -903,7 +970,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         key={tag}
                         type="button"
                         onClick={() => toggleTag(tag)}
-                        className={`px-3 py-1 rounded-full text-[12px] font-medium transition ${
+                        className={`px-3 py-1 rounded-full type-label font-medium transition ${
                           active
                             ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                             : 'ios-input-well text-[var(--text-secondary)]'
@@ -919,7 +986,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
             {!editingTx && type !== 'transfer' && (
               <div className="mb-4">
-                <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-1.5 px-0.5">
+                <span className="type-label font-medium text-[var(--text-secondary)] block mb-1.5 px-0.5">
                   Ulangi Otomatis
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -935,7 +1002,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setRepeatFreq(opt.id)}
-                        className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition ${
+                        className={`px-3 py-1.5 rounded-full type-label font-medium transition ${
                           active
                             ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                             : 'ios-input-well text-[var(--text-secondary)]'
@@ -956,10 +1023,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               className="px-5 pt-3 pb-6 border-t shrink-0"
               style={{ borderColor: 'var(--ios-separator)' }}
             >
+              <div aria-live="polite" className="mb-2 type-note text-center tabular-nums">
+                {error ? (attempted || amountInput ? <span role="alert">{error}</span> : null) :
+                  <>{accounts.find(a => a.id === accountId)?.name} {type === 'income' ? '+' : type === 'expense' ? '−' :
+                    '→ ' + accounts.find(a => a.id === toAccountId)?.name} {fmt(payload.amount)}</>}
+              </div>
               <button
                 type="button"
                 onClick={handleSave}
-                className="w-full py-3.5 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold text-[15px] active:opacity-85 transition"
+                className="w-full py-3.5 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold type-body active:opacity-85 transition"
               >
                 {editingTx ? 'Simpan Perubahan' : 'Simpan Transaksi'}
               </button>

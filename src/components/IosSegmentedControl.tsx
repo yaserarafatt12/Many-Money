@@ -41,7 +41,7 @@ export function IosSegmentedControl<T extends string>({
                 onChange(opt.id);
               }
             }}
-            className={`relative flex-1 py-[6px] px-1 text-[12.5px] font-semibold tracking-[-0.01em] rounded-[8.5px] transition-colors duration-150 cursor-pointer ${
+            className={`relative flex-1 py-[6px] px-1 type-label font-semibold tracking-[-0.01em] rounded-[8.5px] transition-colors duration-150 cursor-pointer ${
               active
                 ? 'text-[var(--text-primary)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'

@@ -1,3 +1,4 @@
+import { parseMoney } from '../utils/money';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -111,14 +112,20 @@ export const AsetView: React.FC = () => {
 
   const handleSave = () => {
     if (!name.trim()) return;
+    const read = (input: string) => parseMoney(input.trim() || '0', settings.currency);
+    const balance = read(initialBalance);
+    const due = read(payable);
+    const pending = read(unpaid);
+    if (balance === null || due === null || pending === null || due < 0 || pending < 0)
+      return window.alert('Periksa nominal saldo dan tagihan.');
     const payload: Omit<Account, 'id'> = {
       name: name.trim(),
       group,
-      initialBalance: Number(initialBalance) || 0,
+      initialBalance: balance,
       description: description.trim() || undefined,
       includeInTotal,
-      payable: group === 'card' ? Number(payable) || 0 : undefined,
-      unpaid: group === 'card' ? Number(unpaid) || 0 : undefined,
+      payable: group === 'card' ? due : undefined,
+      unpaid: group === 'card' ? pending : undefined,
     };
     if (editingAccount) {
       updateAccount(editingAccount.id, payload);
@@ -152,12 +159,12 @@ export const AsetView: React.FC = () => {
             <X className="w-5 h-5" />
           </button>
         ) : (
-          <h1 className="text-[28px] font-bold tracking-[-0.025em] leading-none">
+          <h1 className="type-page font-bold tracking-[-0.025em] leading-none">
             {settings.language === 'en' ? 'Assets' : 'Aset'}
           </h1>
         )}
 
-        {editMode && <h1 className="text-[17px] font-bold">Aset</h1>}
+        {editMode && <h1 className="type-section font-bold">Aset</h1>}
 
         <div className="flex items-center gap-2">
           {!editMode && (
@@ -183,13 +190,13 @@ export const AsetView: React.FC = () => {
 
       {/* Borderless Hero Net Worth */}
       <div className="px-1 pt-1 pb-6">
-        <div className="text-[13px] font-medium text-[var(--text-secondary)] mb-1">
+        <div className="type-note font-medium text-[var(--text-secondary)] mb-1">
           {settings.language === 'en' ? 'Net Worth' : 'Kekayaan Bersih'}
         </div>
-        <div className="text-[40px] font-bold tabular-nums tracking-[-0.035em] leading-[1.08] mb-3">
+        <div className="type-amount font-bold tabular-nums tracking-[-0.035em] leading-[1.08] mb-3">
           {formatMoney(summary.total, settings.currency, true, dec)}
         </div>
-        <div className="flex items-center justify-between text-[13px] tabular-nums">
+        <div className="money-strip type-note tabular-nums">
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-secondary)]">
               {settings.language === 'en' ? 'Assets' : 'Total Aset'}
@@ -222,11 +229,11 @@ export const AsetView: React.FC = () => {
           return (
             <section key={grp.id}>
               <div className="flex items-center justify-between px-1.5 mb-2">
-                <span className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                <span className="type-note font-semibold text-[var(--text-secondary)]">
                   {grp.label}
                 </span>
                 {grp.id !== 'card' && (
-                  <span className="text-[13px] font-semibold tabular-nums text-[var(--text-secondary)]">
+                  <span className="type-note font-semibold tabular-nums text-[var(--text-secondary)]">
                     {formatMoney(groupTotal, settings.currency, true, dec)}
                   </span>
                 )}
@@ -286,14 +293,14 @@ export const AsetView: React.FC = () => {
 
                           <div className="min-w-0">
                             <div
-                              className={`text-[15px] font-medium truncate ${
+                              className={`type-body font-medium truncate ${
                                 !acc.includeInTotal ? 'opacity-50' : ''
                               }`}
                             >
                               {acc.name}
                             </div>
                             {acc.description && (
-                              <div className="text-[11.5px] text-[var(--text-tertiary)] truncate">
+                              <div className="type-label text-[var(--text-tertiary)] truncate">
                                 {acc.description}
                               </div>
                             )}
@@ -345,25 +352,25 @@ export const AsetView: React.FC = () => {
                         ) : acc.group === 'card' ? (
                           <div className="flex items-center gap-4 text-right tabular-nums">
                             <div>
-                              <div className="text-[10.5px] text-[var(--text-tertiary)]">
+                              <div className="type-label text-[var(--text-tertiary)]">
                                 Tagihan
                               </div>
-                              <div className="text-[13.5px] font-semibold">
+                              <div className="type-note font-semibold">
                                 {formatMoney(acc.payable || 0, settings.currency, true, dec)}
                               </div>
                             </div>
                             <div>
-                              <div className="text-[10.5px] text-[var(--text-tertiary)]">
+                              <div className="type-label text-[var(--text-tertiary)]">
                                 Belum
                               </div>
-                              <div className="text-[13.5px] font-semibold">
+                              <div className="type-note font-semibold">
                                 {formatMoney(acc.unpaid || 0, settings.currency, true, dec)}
                               </div>
                             </div>
                           </div>
                         ) : (
                           <span
-                            className={`text-[15px] font-semibold tabular-nums ${
+                            className={`type-body font-semibold tabular-nums ${
                               !acc.includeInTotal ? 'opacity-50' : ''
                             }`}
                             style={{
@@ -410,7 +417,7 @@ export const AsetView: React.FC = () => {
             >
               <div className="w-9 h-1 rounded-full bg-[var(--text-tertiary)]/50 mx-auto mb-4 sm:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[17px] font-bold">
+                <h3 className="type-section font-bold">
                   {editingAccount ? 'Edit Aset' : 'Tambah Aset'}
                 </h3>
                 <button
@@ -429,18 +436,18 @@ export const AsetView: React.FC = () => {
                   onClick={() => setGroupSheetOpen(true)}
                   className="w-full px-4 py-3.5 flex items-center justify-between text-left active:bg-[var(--ios-fill-secondary)]"
                 >
-                  <span className="text-[14px] text-[var(--text-secondary)] w-24 shrink-0">
+                  <span className="type-note text-[var(--text-secondary)] w-24 shrink-0">
                     Grup
                   </span>
                   <div className="flex items-center gap-1.5 flex-1 justify-end">
-                    <span className="text-[15px] font-medium">{selectedGroupMeta.label}</span>
+                    <span className="type-body font-medium">{selectedGroupMeta.label}</span>
                     <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)]" />
                   </div>
                 </button>
 
                 {/* 2. Nama */}
                 <label className="px-4 py-3.5 flex items-center gap-3">
-                  <span className="text-[14px] text-[var(--text-secondary)] w-24 shrink-0">
+                  <span className="type-note text-[var(--text-secondary)] w-24 shrink-0">
                     Nama
                   </span>
                   <input
@@ -448,27 +455,27 @@ export const AsetView: React.FC = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Tunai, BCA, Tabungan..."
-                    className="w-full bg-transparent text-[15px] font-medium text-right outline-none placeholder:text-[var(--text-tertiary)]"
+                    className="w-full bg-transparent type-body font-medium text-right outline-none placeholder:text-[var(--text-tertiary)]"
                   />
                 </label>
 
                 {/* 3. Total */}
                 <label className="px-4 py-3.5 flex items-center gap-3">
-                  <span className="text-[14px] text-[var(--text-secondary)] w-24 shrink-0">
+                  <span className="type-note text-[var(--text-secondary)] w-24 shrink-0">
                     Total
                   </span>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal"
                     value={initialBalance}
                     onChange={(e) => setInitialBalance(e.target.value)}
                     placeholder="0"
-                    className="w-full bg-transparent text-[15px] font-semibold tabular-nums text-right outline-none placeholder:text-[var(--text-tertiary)]"
+                    className="w-full bg-transparent type-body font-semibold tabular-nums text-right outline-none placeholder:text-[var(--text-tertiary)]"
                   />
                 </label>
 
                 {/* 4. Deskripsi */}
                 <label className="px-4 py-3.5 flex items-center gap-3">
-                  <span className="text-[14px] text-[var(--text-secondary)] w-24 shrink-0">
+                  <span className="type-note text-[var(--text-secondary)] w-24 shrink-0">
                     Deskripsi
                   </span>
                   <input
@@ -476,7 +483,7 @@ export const AsetView: React.FC = () => {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Opsional..."
-                    className="w-full bg-transparent text-[14.5px] text-right outline-none placeholder:text-[var(--text-tertiary)]"
+                    className="w-full bg-transparent type-note text-right outline-none placeholder:text-[var(--text-tertiary)]"
                   />
                 </label>
               </div>
@@ -484,25 +491,25 @@ export const AsetView: React.FC = () => {
               {group === 'card' && (
                 <div className="grid grid-cols-2 gap-2.5 mb-4">
                   <label className="block rounded-[12px] ios-input-well px-3.5 py-2.5">
-                    <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                    <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                       Harus dibayar
                     </span>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       value={payable}
                       onChange={(e) => setPayable(e.target.value)}
-                      className="w-full bg-transparent text-[15px] font-semibold tabular-nums outline-none"
+                      className="w-full bg-transparent type-body font-semibold tabular-nums outline-none"
                     />
                   </label>
                   <label className="block rounded-[12px] ios-input-well px-3.5 py-2.5">
-                    <span className="text-[11px] text-[var(--text-secondary)] block mb-0.5">
+                    <span className="type-label text-[var(--text-secondary)] block mb-0.5">
                       Belum dibayar
                     </span>
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       value={unpaid}
                       onChange={(e) => setUnpaid(e.target.value)}
-                      className="w-full bg-transparent text-[15px] font-semibold tabular-nums outline-none"
+                      className="w-full bg-transparent type-body font-semibold tabular-nums outline-none"
                     />
                   </label>
                 </div>
@@ -511,7 +518,7 @@ export const AsetView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleSave}
-                className="w-full py-3.5 rounded-[14px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold text-[15px] active:opacity-85 transition"
+                className="w-full py-3.5 rounded-[14px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold type-body active:opacity-85 transition"
               >
                 Simpan Aset
               </button>
@@ -540,7 +547,7 @@ export const AsetView: React.FC = () => {
               className="relative z-10 w-full max-w-[430px] p-3 pb-6 space-y-2"
             >
               <div className="ios-sheet rounded-[20px] max-h-[65vh] overflow-y-auto no-scrollbar divide-y ios-divider">
-                <div className="px-5 py-3 text-[13px] font-semibold text-[var(--text-secondary)]">
+                <div className="px-5 py-3 type-note font-semibold text-[var(--text-secondary)]">
                   Grup aset
                 </div>
                 {GROUPS.map((g) => {
@@ -553,7 +560,7 @@ export const AsetView: React.FC = () => {
                         setGroup(g.id);
                         setGroupSheetOpen(false);
                       }}
-                      className="w-full px-5 py-3 flex items-center justify-between text-[15px] active:bg-[var(--ios-fill-secondary)]"
+                      className="w-full px-5 py-3 flex items-center justify-between type-body active:bg-[var(--ios-fill-secondary)]"
                     >
                       <span style={{ color: selected ? 'var(--sys-blue)' : undefined }}>
                         {g.label}
@@ -568,7 +575,7 @@ export const AsetView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setGroupSheetOpen(false)}
-                className="w-full ios-sheet rounded-[16px] py-3.5 text-[15.5px] font-semibold text-center"
+                className="w-full ios-sheet rounded-[16px] py-3.5 type-body font-semibold text-center"
               >
                 Batalkan
               </button>

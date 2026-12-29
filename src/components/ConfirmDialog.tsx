@@ -40,8 +40,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             className="relative z-10 w-full max-w-[300px] ios-card rounded-[20px] overflow-hidden text-center shadow-2xl"
           >
             <div className="px-5 pt-5 pb-4">
-              <h3 className="text-[16px] font-bold mb-1.5">{title}</h3>
-              <p className="text-[13px] text-[var(--text-secondary)] leading-snug">{description}</p>
+              <h3 className="type-body font-bold mb-1.5">{title}</h3>
+              <p className="type-note text-[var(--text-secondary)] leading-snug">{description}</p>
             </div>
             <div
               className="grid grid-cols-2 border-t divide-x"
@@ -50,14 +50,14 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <button
                 type="button"
                 onClick={onCancel}
-                className="py-3 text-[15px] font-medium text-[var(--text-secondary)] active:bg-[var(--ios-fill-secondary)]"
+                className="py-3 type-body font-medium text-[var(--text-secondary)] active:bg-[var(--ios-fill-secondary)]"
               >
                 {cancelLabel}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className="py-3 text-[15px] font-semibold active:bg-[var(--ios-fill-secondary)]"
+                className="py-3 type-body font-semibold active:bg-[var(--ios-fill-secondary)]"
                 style={{ color: 'var(--sys-blue)' }}
               >
                 {confirmLabel}

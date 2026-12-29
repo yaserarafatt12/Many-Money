@@ -10,8 +10,8 @@
   --ios-separator: rgba(84, 84, 88, 0.55);
 
   --text-primary: #ffffff;
-  --text-secondary: rgba(235, 235, 245, 0.62);
-  --text-tertiary: rgba(235, 235, 245, 0.36);
+  --text-secondary: #ceced8;
+  --text-tertiary: #b7b7c2;
 
   /* Calm, balanced Apple Semantic Colors (Dark — no harsh neon clash) */
   --sys-green: #4cc38a;
@@ -39,8 +39,8 @@
   --ios-separator: rgba(60, 60, 67, 0.14);
 
   --text-primary: #000000;
-  --text-secondary: rgba(60, 60, 67, 0.62);
-  --text-tertiary: rgba(60, 60, 67, 0.36);
+  --text-secondary: #50515c;
+  --text-tertiary: #60616b;
 
   /* Apple System Semantic Colors (Light) */
   --sys-green: #248a3d;
@@ -92,10 +92,11 @@ body,
 .ios-divider {
   border-color: var(--ios-separator);
 }
+.ios-divider > :not(:last-child) { border-color: var(--ios-separator); }
 
 /* Frosted Floating Bottom Sheet (Optimized for silky-smooth 60fps open/close) */
 .ios-sheet {
-  background: rgba(24, 24, 26, 0.96);
+  background: #18181a;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 0.5px solid rgba(255, 255, 255, 0.16);
@@ -105,7 +106,7 @@ body,
 }
 
 .light .ios-sheet {
-  background: rgba(250, 250, 252, 0.97);
+  background: #fafafa;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 0.5px solid rgba(0, 0, 0, 0.08);
@@ -130,4 +131,79 @@ body,
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* One scale for navigation, annotations, entries, periods, pages and balances. */
+:root {
+  --size-label: .75rem;
+  --size-note: .875rem;
+  --size-body: 1rem;
+  --size-section: 1.0625rem;
+  --size-page: 1.5rem;
+  --size-amount: clamp(1.875rem, 8.3vw, 2.25rem);
+}
+
+@layer components {
+  .type-label { font-size: var(--size-label); line-height: 1.333; }
+  .type-note { font-size: var(--size-note); line-height: 1.43; }
+  .type-body { font-size: var(--size-body); line-height: 1.375; }
+  .type-section { font-size: var(--size-section); line-height: 1.35; font-weight: 600; }
+  .type-page { font-size: var(--size-page); line-height: 1.25; font-weight: 700; letter-spacing: -.025em; }
+  .type-amount {
+    font-size: var(--size-amount);
+    font-weight: 700;
+    line-height: 1.14;
+    letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+main, input, select, textarea, .flex > :where(div, label, input) { min-width: 0; }
+input, select, textarea { max-width: 100%; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--sys-blue);
+  outline-offset: -2px;
+}
+button[role="switch"] { flex-shrink: 0; }
+button[aria-label^="Periode"] { width: 2.75rem; height: 2.75rem; }
+[role="tablist"] button[role="tab"] { padding-inline: 1px; min-height: 2.25rem; }
+.funding {
+  border-bottom: 1px solid var(--ios-separator);
+  padding: .25rem 0 .875rem;
+  margin-bottom: .75rem;
+}
+.funding summary { color: var(--text-secondary); padding-block: .25rem; }
+.funding button { min-height: 2.75rem; }
+.money-line, .money-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+  font-variant-numeric: tabular-nums;
+}
+.money-line > span:first-child { overflow-wrap: anywhere; }
+.money-line > :last-child { margin-left: auto; text-align: right; }
+.money-strip > div { display: flex; flex-wrap: wrap; gap: .375rem; }
+.money-strip > div:last-child { margin-left: auto; justify-content: end; }
+.allocation {
+  padding: .75rem;
+  border-inline-start: 3px solid var(--sys-green);
+  background-color: var(--ios-fill-secondary);
+  border-radius: 0 .75rem .75rem 0;
+}
+.allocation :is(button, input, select) {
+  background: var(--ios-card-elevated);
+  border-radius: .625rem;
+  min-height: 2.75rem;
+  padding: .375rem .625rem;
+  font-weight: 600;
+}
+.allocation button[aria-pressed="true"] { background: var(--accent-primary); color: var(--accent-primary-fg); }
+.tx-row { flex-wrap: wrap; row-gap: .25rem; }
+.tx-row > div.flex-1 { flex-basis: 8rem; }
+.tx-row > .tabular-nums { margin-left: auto; text-align: right; }
+.tx-row .flex-1 > div:first-child { white-space: normal; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }

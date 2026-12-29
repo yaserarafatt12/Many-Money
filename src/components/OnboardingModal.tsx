@@ -125,8 +125,8 @@ export const OnboardingModal: React.FC = () => {
                 </div>
               )}
               <div>
-                <h2 className="text-[17px] font-bold leading-tight tracking-tight">Many Money</h2>
-                <p className="text-[11.5px] text-[var(--text-secondary)]">
+                <h2 className="type-section font-bold leading-tight tracking-tight">Many Money</h2>
+                <p className="type-label text-[var(--text-secondary)]">
                   {step === 'account'
                     ? isId
                       ? 'Pilih cara simpan datamu'
@@ -140,7 +140,7 @@ export const OnboardingModal: React.FC = () => {
             <button
               type="button"
               onClick={() => updateSettings({ hasOnboarded: true })}
-              className="text-[13px] font-semibold text-[var(--text-secondary)] px-2.5 py-1 rounded-full hover:bg-[var(--ios-fill-secondary)] transition"
+              className="type-note font-semibold text-[var(--text-secondary)] px-2.5 py-1 rounded-full hover:bg-[var(--ios-fill-secondary)] transition"
             >
               {isId ? 'Lewati' : 'Skip'}
             </button>
@@ -158,7 +158,7 @@ export const OnboardingModal: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setStep(tab.id)}
-                  className={`relative py-1.5 rounded-full text-[12.5px] font-semibold transition ${
+                  className={`relative py-1.5 rounded-full type-label font-semibold transition ${
                     active ? 'text-[var(--accent-primary-fg)]' : 'text-[var(--text-secondary)]'
                   }`}
                 >
@@ -214,8 +214,8 @@ export const OnboardingModal: React.FC = () => {
                           <Icon className="w-4 h-4 text-[var(--text-primary)]" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[13.5px] font-semibold leading-tight">{item.title}</div>
-                          <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                          <div className="type-note font-semibold leading-tight">{item.title}</div>
+                          <div className="type-label text-[var(--text-secondary)] truncate">
                             {item.desc}
                           </div>
                         </div>
@@ -233,7 +233,7 @@ export const OnboardingModal: React.FC = () => {
                       const res = await signInWithGoogle();
                       if (!res.ok && res.error) setAuthMsg(res.error);
                     }}
-                    className="w-full py-3.5 px-4 rounded-[16px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold text-[14.5px] flex items-center justify-center gap-2.5 shadow-sm active:scale-[0.99] transition"
+                    className="w-full py-3.5 px-4 rounded-[16px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold type-note flex items-center justify-center gap-2.5 shadow-sm active:scale-[0.99] transition"
                   >
                     <GoogleLogo className="w-4 h-4 shrink-0" />
                     <span>{isId ? 'Masuk dengan Google' : 'Continue with Google'}</span>
@@ -242,7 +242,7 @@ export const OnboardingModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setStep('prefs')}
-                    className="w-full py-3.5 px-4 rounded-[16px] ios-input-well font-semibold text-[14px] text-[var(--text-primary)] flex items-center justify-center gap-2 active:scale-[0.99] transition"
+                    className="w-full py-3.5 px-4 rounded-[16px] ios-input-well font-semibold type-note text-[var(--text-primary)] flex items-center justify-center gap-2 active:scale-[0.99] transition"
                   >
                     <UserRound className="w-4 h-4 text-[var(--text-secondary)]" />
                     <span>{isId ? 'Lanjut sebagai Guest' : 'Continue as Guest'}</span>
@@ -250,12 +250,12 @@ export const OnboardingModal: React.FC = () => {
                 </div>
 
                 {authMsg && (
-                  <p className="text-[12px] text-center" style={{ color: 'var(--sys-red)' }}>
+                  <p className="type-label text-center" style={{ color: 'var(--sys-red)' }}>
                     {authMsg}
                   </p>
                 )}
 
-                <p className="text-[11.5px] text-center text-[var(--text-tertiary)] pt-1">
+                <p className="type-label text-center text-[var(--text-tertiary)] pt-1">
                   {isId
                     ? 'Mode Guest menyimpan data aman di browser ini. Kamu bisa pindah ke Google kapan saja di Menu.'
                     : 'Guest Mode saves locally in your browser. You can link Google anytime in Settings.'}
@@ -272,7 +272,7 @@ export const OnboardingModal: React.FC = () => {
               >
                 {/* 1. Theme — Visual iOS Black & White Slide Cards (No Parentheses) */}
                 <div>
-                  <div className="text-[12px] font-semibold text-[var(--text-secondary)] mb-2">
+                  <div className="type-label font-semibold text-[var(--text-secondary)] mb-2">
                     {isId ? 'Tampilan' : 'Appearance'}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -338,7 +338,7 @@ export const OnboardingModal: React.FC = () => {
                             </div>
                           </div>
                           <div className="flex items-center justify-between px-1">
-                            <span className="text-[13.5px] font-semibold">{opt.label}</span>
+                            <span className="type-note font-semibold">{opt.label}</span>
                             {selected && (
                               <span className="w-4 h-4 rounded-full bg-[#0A84FF] text-white flex items-center justify-center">
                                 <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -353,7 +353,7 @@ export const OnboardingModal: React.FC = () => {
 
                 {/* 2. Language — Tempered Glass Cards with SVG Flags */}
                 <div>
-                  <div className="text-[12px] font-semibold text-[var(--text-secondary)] mb-2">
+                  <div className="type-label font-semibold text-[var(--text-secondary)] mb-2">
                     {isId ? 'Bahasa' : 'Language'}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -375,7 +375,7 @@ export const OnboardingModal: React.FC = () => {
                         >
                           <span className="flex items-center gap-2.5">
                             {lang.flag}
-                            <span className="text-[13.5px] font-semibold">{lang.label}</span>
+                            <span className="type-note font-semibold">{lang.label}</span>
                           </span>
                           {selected && (
                             <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--sys-blue)' }} />
@@ -388,7 +388,7 @@ export const OnboardingModal: React.FC = () => {
 
                 {/* 3. Currency — Popular Pills + Clean Searchable List */}
                 <div>
-                  <div className="text-[12px] font-semibold text-[var(--text-secondary)] mb-2">
+                  <div className="type-label font-semibold text-[var(--text-secondary)] mb-2">
                     {isId ? 'Mata Uang Utama' : 'Primary Currency'}
                   </div>
 
@@ -401,7 +401,7 @@ export const OnboardingModal: React.FC = () => {
                           key={code}
                           type="button"
                           onClick={() => updateSettings({ currency: code })}
-                          className={`px-3 py-1.5 rounded-full text-[12px] font-semibold shrink-0 transition ${
+                          className={`px-3 py-1.5 rounded-full type-label font-semibold shrink-0 transition ${
                             selected
                               ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                               : 'ios-input-well text-[var(--text-secondary)]'
@@ -420,7 +420,7 @@ export const OnboardingModal: React.FC = () => {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder={isId ? 'Cari mata uang...' : 'Search currency...'}
-                      className="w-full bg-transparent text-[13.5px] outline-none placeholder:text-[var(--text-tertiary)]"
+                      className="w-full bg-transparent type-note outline-none placeholder:text-[var(--text-tertiary)]"
                     />
                   </div>
 
@@ -433,10 +433,10 @@ export const OnboardingModal: React.FC = () => {
                           key={code}
                           type="button"
                           onClick={() => updateSettings({ currency: code })}
-                          className="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] active:bg-[var(--ios-fill-secondary)] transition"
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between type-note active:bg-[var(--ios-fill-secondary)] transition"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-8 h-6 rounded-[7px] ios-card flex items-center justify-center text-[11px] font-bold shrink-0">
+                            <span className="w-8 h-6 rounded-[7px] ios-card flex items-center justify-center type-label font-bold shrink-0">
                               {c.symbol}
                             </span>
                             <div className="text-left truncate">
@@ -458,7 +458,7 @@ export const OnboardingModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateSettings({ hasOnboarded: true })}
-                  className="w-full mt-2 py-3.5 rounded-[16px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold text-[14.5px] active:opacity-85 transition"
+                  className="w-full mt-2 py-3.5 rounded-[16px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold type-note active:opacity-85 transition"
                 >
                   {isId ? 'Mulai Sekarang' : 'Get Started'}
                 </button>

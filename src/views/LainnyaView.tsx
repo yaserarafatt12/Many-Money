@@ -1,3 +1,5 @@
+import { parseMoney } from '../utils/money';
+import { changeCycle, periodOf, periodRange, shiftMonth, monthName } from '../utils/periods';
 import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -79,7 +81,7 @@ export const LainnyaView: React.FC = () => {
     deleteRecurring,
     exportBackupJSON,
     importBackupJSON,
-    resetAllData,
+    clearTransactions, today,
     cloudUser,
     cloudSyncStatus,
     signInWithGoogle,
@@ -125,8 +127,9 @@ export const LainnyaView: React.FC = () => {
     const reader = new FileReader();
     reader.onload = () => {
       const ok = importBackupJSON(String(reader.result || ''));
-      showToast(ok ? 'Data cadangan dipulihkan.' : 'File JSON tidak valid.');
+      if (ok) showToast('Data cadangan dipulihkan.');
     };
+    reader.onerror = () => showToast('Gagal membaca cadangan.');
     reader.readAsText(file);
     e.target.value = '';
   };
@@ -156,16 +159,16 @@ export const LainnyaView: React.FC = () => {
       >
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white font-bold text-[10.5px]"
+            className="w-7 h-7 rounded-[7px] flex items-center justify-center shrink-0 text-white font-bold type-label"
             style={{ backgroundColor: badgeColor }}
           >
             {iconText ? <span>{iconText}</span> : Icon && <Icon className="w-[15px] h-[15px]" />}
           </div>
-          <span className="text-[15px] font-normal truncate">{title}</span>
+          <span className="type-body font-normal truncate">{title}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {value && (
-            <span className="text-[14px] text-[var(--text-secondary)] truncate max-w-[130px]">
+            <span className="type-note text-[var(--text-secondary)] truncate max-w-[130px]">
               {value}
             </span>
           )}
@@ -190,7 +193,7 @@ export const LainnyaView: React.FC = () => {
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[13px] font-semibold shadow-lg"
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-note font-semibold shadow-lg"
           >
             {toast}
           </motion.div>
@@ -199,7 +202,7 @@ export const LainnyaView: React.FC = () => {
 
       {/* Native iOS Large Title Header */}
       <div className="flex items-center justify-between mb-5">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] leading-none">{t.settings}</h1>
+        <h1 className="type-page font-bold tracking-[-0.025em] leading-none">{t.settings}</h1>
         <button
           type="button"
           onClick={() => {
@@ -209,7 +212,7 @@ export const LainnyaView: React.FC = () => {
               bgPreset: nextTheme === 'dark' ? 'obsidian' : 'cloud',
             });
           }}
-          className="px-3 py-1.5 rounded-full ios-input-well inline-flex items-center gap-1.5 text-[13px] font-semibold active:opacity-70 transition"
+          className="px-3 py-1.5 rounded-full ios-input-well inline-flex items-center gap-1.5 type-note font-semibold active:opacity-70 transition"
         >
           {settings.theme === 'dark' ? (
             <>
@@ -226,16 +229,16 @@ export const LainnyaView: React.FC = () => {
       <div className="space-y-6">
         {/* Section: Akun & Sinkronisasi (Guest vs Google Supabase) */}
         <section>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
+          <div className="type-label font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
             {isEn ? 'Account & Sync' : 'Akun & Sinkronisasi'}
           </div>
           <div className="ios-card p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[15px] font-semibold truncate">
+                <div className="type-body font-semibold truncate">
                   {cloudUser ? cloudUser.email || 'Google Account' : isEn ? 'Guest Mode' : 'Mode Guest'}
                 </div>
-                <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                <div className="type-label text-[var(--text-secondary)] truncate">
                   {cloudUser
                     ? isEn
                       ? 'Synced to Supabase Cloud'
@@ -246,7 +249,7 @@ export const LainnyaView: React.FC = () => {
                 </div>
               </div>
               <span
-                className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0"
+                className="px-2.5 py-1 rounded-full type-label font-semibold shrink-0"
                 style={{
                   backgroundColor: cloudUser
                     ? 'rgba(48,209,88,0.16)'
@@ -267,10 +270,10 @@ export const LainnyaView: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    await syncNow();
+                    if (!await syncNow()) return showToast('Gagal sinkron. Periksa koneksi atau perbedaan buku.');
                     showToast(isEn ? 'Synced to Supabase.' : 'Tersinkron ke Supabase.');
                   }}
-                  className="flex-1 py-2.5 px-3 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 px-3 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-note font-semibold flex items-center justify-center gap-1.5"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   {isEn ? 'Sync Now' : 'Sync Sekarang'}
@@ -281,7 +284,7 @@ export const LainnyaView: React.FC = () => {
                     await signOutCloud();
                     showToast(isEn ? 'Switched to Guest Mode.' : 'Kembali ke Mode Guest.');
                   }}
-                  className="py-2.5 px-3.5 rounded-[12px] ios-input-well text-[13px] font-medium flex items-center justify-center gap-1.5"
+                  className="py-2.5 px-3.5 rounded-[12px] ios-input-well type-note font-medium flex items-center justify-center gap-1.5"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   {isEn ? 'Guest' : 'Keluar'}
@@ -294,7 +297,7 @@ export const LainnyaView: React.FC = () => {
                   const res = await signInWithGoogle();
                   if (!res.ok) showToast(res.error || 'Gagal login Google');
                 }}
-                className="w-full py-2.5 px-3.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[13.5px] font-semibold flex items-center justify-center gap-2 active:opacity-85 transition"
+                className="w-full py-2.5 px-3.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-note font-semibold flex items-center justify-center gap-2 active:opacity-85 transition"
               >
                 <GoogleLogo className="w-4 h-4 shrink-0" />
                 {isEn ? 'Sign in with Google (Sync Supabase)' : 'Masuk dengan Google (Sync Supabase)'}
@@ -305,7 +308,7 @@ export const LainnyaView: React.FC = () => {
 
         {/* Section: Tampilan (Hitam & Putih saja) */}
         <section>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
+          <div className="type-label font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
             {isEn ? 'Appearance' : 'Tampilan'}
           </div>
           <div className="ios-card p-3 grid grid-cols-2 gap-2.5">
@@ -329,7 +332,7 @@ export const LainnyaView: React.FC = () => {
                     className="h-9 w-full rounded-[8px] mb-1.5 border border-black/10 dark:border-white/15"
                     style={{ backgroundColor: preset.color }}
                   />
-                  <div className="text-[12.5px] font-semibold truncate">{preset.name}</div>
+                  <div className="type-label font-semibold truncate">{preset.name}</div>
                 </button>
               );
             })}
@@ -338,7 +341,7 @@ export const LainnyaView: React.FC = () => {
 
         {/* Section: Format, Bahasa & Mata Uang */}
         <section>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
+          <div className="type-label font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
             {isEn ? 'Language & Currency' : 'Bahasa & Mata Uang'}
           </div>
           <div className="ios-card overflow-hidden">
@@ -375,9 +378,40 @@ export const LainnyaView: React.FC = () => {
           </div>
         </section>
 
+        <section className="ios-card p-4 space-y-3 type-note">
+          <h2 className="type-section">Siklus gajian</h2>
+          <label className="money-line">Awal anggaran
+            <select aria-label="Awal anggaran" className="ios-input-well rounded-xl p-2"
+              value={settings.monthStartDay} onChange={e => {
+                const next = changeCycle(settings, Number(e.target.value), today);
+                const key = shiftMonth(periodOf(today, settings), 1);
+                if (transactions.some(tx => tx.allocations?.some(a => a.period < periodOf(tx.date,next)))) {
+                  window.alert('Sesuaikan dahulu alokasi yang akan mendahului tanggal penerimaan.');
+                  return;
+                }
+                if (window.confirm(monthName(key) + ' berlangsung ' + periodRange(key,next).label +
+                  '. Batas akhir periode terbuka ikut berubah. Terapkan?')) updateSettings(next);
+              }}>
+              {Array.from({length:31},(_,i) => <option value={i+1} key={i}>
+                {i ? 'Tanggal ' + (i+1) : 'Bulan kalender'}
+              </option>)}
+            </select>
+          </label>
+          <p>{periodRange(periodOf(today, settings), settings).label}</p>
+          <div className="money-line">Bawa sisa saldo ke periode berikutnya
+            <IosSwitch checked={settings.carryOverBalance}
+              onChange={() => updateSettings({carryOverBalance: !settings.carryOverBalance})} />
+          </div>
+          {settings.carryOverBalance && <div className="money-line">Pertahankan sisa di pos asal
+            <IosSwitch checked={!!settings.carryOverCategories}
+              onChange={() => updateSettings({carryOverCategories: !settings.carryOverCategories})} />
+          </div>}
+          <p className="text-[var(--text-secondary)]">Cadangan khusus tetap masuk periode tujuan. Defisit tetap dihitung.</p>
+        </section>
+
         {/* Section: Transaksi & Kategori */}
         <section>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
+          <div className="type-label font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
             {isEn ? 'Transactions & Categories' : 'Transaksi & Kategori'}
           </div>
           <div className="ios-card overflow-hidden">
@@ -415,7 +449,7 @@ export const LainnyaView: React.FC = () => {
 
         {/* Section: Data & Keamanan */}
         <section>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
+          <div className="type-label font-medium uppercase tracking-wide text-[var(--text-secondary)] px-3 mb-2">
             {isEn ? 'Data & Security' : 'Data & Keamanan'}
           </div>
           <div className="ios-card overflow-hidden">
@@ -472,7 +506,7 @@ export const LainnyaView: React.FC = () => {
           </div>
         </section>
 
-        <div className="text-center text-[12px] text-[var(--text-tertiary)] pt-1">
+        <div className="text-center type-label text-[var(--text-tertiary)] pt-1">
           Many Money · v1.0 · Offline & Bebas Iklan
         </div>
       </div>
@@ -519,7 +553,7 @@ export const LainnyaView: React.FC = () => {
               className="relative z-10 w-full max-w-[430px] max-h-[85vh] overflow-y-auto no-scrollbar rounded-t-[28px] sm:rounded-[28px] ios-sheet p-5 pb-8"
             >
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[17px] font-bold">
+                <h3 className="type-section font-bold">
                   {activeModal === 'currency' && (isEn ? 'Primary Currency' : 'Mata Uang Utama')}
                   {activeModal === 'language' && (isEn ? 'Language' : 'Bahasa')}
                   {activeModal === 'cat-expense' &&
@@ -555,7 +589,7 @@ export const LainnyaView: React.FC = () => {
                           updateSettings({ language: l.id });
                           setActiveModal(null);
                         }}
-                        className="w-full px-4 py-3.5 flex items-center justify-between text-[15px] active:bg-[var(--ios-fill-secondary)]"
+                        className="w-full px-4 py-3.5 flex items-center justify-between type-body active:bg-[var(--ios-fill-secondary)]"
                       >
                         <span className={selected ? 'font-semibold' : ''}>{l.label}</span>
                         {selected && (
@@ -578,7 +612,7 @@ export const LainnyaView: React.FC = () => {
                       value={currencySearch}
                       onChange={(e) => setCurrencySearch(e.target.value)}
                       placeholder="Cari IDR, USD, SGD, JPY, EGP..."
-                      className="w-full bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+                      className="w-full bg-transparent type-note outline-none placeholder:text-[var(--text-tertiary)]"
                     />
                   </div>
                   <div className="ios-card overflow-hidden divide-y ios-divider max-h-[55vh] overflow-y-auto no-scrollbar">
@@ -592,9 +626,8 @@ export const LainnyaView: React.FC = () => {
                           onClick={() => {
                             updateSettings({ currency: code });
                             setActiveModal(null);
-                            showToast(`Mata uang: ${code}`);
                           }}
-                          className="w-full px-4 py-3 flex items-center justify-between text-[14.5px] active:bg-[var(--ios-fill-secondary)]"
+                          className="w-full px-4 py-3 flex items-center justify-between type-note active:bg-[var(--ios-fill-secondary)]"
                         >
                           <span className={selected ? 'font-semibold' : ''}>{c.name}</span>
                           <span
@@ -620,7 +653,7 @@ export const LainnyaView: React.FC = () => {
                       value={newCatName}
                       onChange={(e) => setNewCatName(e.target.value)}
                       placeholder="Nama kategori baru"
-                      className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2.5 text-[14.5px] outline-none"
+                      className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2.5 type-note outline-none"
                     />
                     <button
                       type="button"
@@ -652,7 +685,7 @@ export const LainnyaView: React.FC = () => {
                         >
                           <div className="flex items-center gap-2.5">
                             <CategoryIcon categoryId={c.id} className="w-4 h-4" />
-                            <span className="text-[14.5px] font-medium">{c.name}</span>
+                            <span className="type-note font-medium">{c.name}</span>
                           </div>
                           <button
                             type="button"
@@ -676,24 +709,27 @@ export const LainnyaView: React.FC = () => {
                       value={newRecTitle}
                       onChange={(e) => setNewRecTitle(e.target.value)}
                       placeholder="Nama (mis. Internet)"
-                      className="flex-1 rounded-[12px] ios-input-well px-3 py-2.5 text-[14px] outline-none"
+                      className="flex-1 rounded-[12px] ios-input-well px-3 py-2.5 type-note outline-none"
                     />
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       value={newRecAmount}
                       onChange={(e) => setNewRecAmount(e.target.value)}
                       placeholder="Nominal"
-                      className="w-24 rounded-[12px] ios-input-well px-3 py-2.5 text-[14px] outline-none"
+                      className="w-24 rounded-[12px] ios-input-well px-3 py-2.5 type-note outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        if (!newRecTitle.trim() || !Number(newRecAmount)) return;
+                        const amount = parseMoney(newRecAmount,settings.currency);
+                        const expense = categories.find(c => c.type === 'expense');
+                        if (!newRecTitle.trim() || !amount || amount < 0 || !expense)
+                          return showToast('Periksa nama, nominal dan kategori pengeluaran.');
                         addRecurring({
                           title: newRecTitle.trim(),
-                          amount: Number(newRecAmount),
+                          amount,
                           type: 'expense',
-                          categoryId: categories[0]?.id || 'cat-kebutuhan',
+                          categoryId: expense.id,
                           accountId: accounts[0]?.id || 'acc-tunai',
                           frequency: 'monthly',
                           dayOfMonth: 1,
@@ -715,8 +751,8 @@ export const LainnyaView: React.FC = () => {
                         className="px-3.5 py-3 flex items-center justify-between"
                       >
                         <div>
-                          <div className="text-[14.5px] font-medium">{r.title}</div>
-                          <div className="text-[12px] text-[var(--text-secondary)]">
+                          <div className="type-note font-medium">{r.title}</div>
+                          <div className="type-label text-[var(--text-secondary)]">
                             Bulanan · {CURRENCIES[settings.currency].symbol} {r.amount}
                           </div>
                         </div>
@@ -744,7 +780,7 @@ export const LainnyaView: React.FC = () => {
                       value={newTag}
                       onChange={(e) => setNewTag(e.target.value)}
                       placeholder="Tambah tag baru"
-                      className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2.5 text-[14.5px] outline-none"
+                      className="flex-1 rounded-[12px] ios-input-well px-3.5 py-2.5 type-note outline-none"
                     />
                     <button
                       type="button"
@@ -763,7 +799,7 @@ export const LainnyaView: React.FC = () => {
                     {settings.tags.map((tItem) => (
                       <span
                         key={tItem}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ios-input-well text-[13px] font-medium"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ios-input-well type-note font-medium"
                       >
                         #{tItem}
                         <button
@@ -784,11 +820,11 @@ export const LainnyaView: React.FC = () => {
                 <div className="space-y-3">
                   <div className="rounded-[16px] ios-input-well p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold">
+                      <span className="inline-flex items-center gap-2 type-note font-semibold">
                         <Cloud className="w-4 h-4 text-[#0A84FF]" />
                         Cloud Sync (Supabase)
                       </span>
-                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="type-label font-medium text-[var(--text-secondary)]">
                         {cloudSyncStatus === 'synced'
                           ? 'Tersinkron'
                           : cloudSyncStatus === 'syncing'
@@ -803,17 +839,17 @@ export const LainnyaView: React.FC = () => {
 
                     {cloudUser ? (
                       <div className="space-y-2">
-                        <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                        <div className="type-label text-[var(--text-secondary)] truncate">
                           Akun: <span className="text-[var(--text-primary)] font-medium">{cloudUser.email}</span>
                         </div>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={async () => {
-                              await syncNow();
+                              if (!await syncNow()) return showToast('Gagal sinkron. Periksa koneksi atau perbedaan buku.');
                               showToast('Sinkronisasi Supabase selesai.');
                             }}
-                            className="flex-1 py-2.5 px-3 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12.5px] font-semibold flex items-center justify-center gap-1.5"
+                            className="flex-1 py-2.5 px-3 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold flex items-center justify-center gap-1.5"
                           >
                             <RefreshCw className="w-3.5 h-3.5" /> Sync Sekarang
                           </button>
@@ -823,7 +859,7 @@ export const LainnyaView: React.FC = () => {
                               await signOutCloud();
                               showToast('Keluar dari akun cloud.');
                             }}
-                            className="py-2.5 px-3 rounded-[12px] ios-card text-[12.5px] font-medium flex items-center justify-center gap-1.5"
+                            className="py-2.5 px-3 rounded-[12px] ios-card type-label font-medium flex items-center justify-center gap-1.5"
                           >
                             <LogOut className="w-3.5 h-3.5" /> Keluar
                           </button>
@@ -837,11 +873,11 @@ export const LainnyaView: React.FC = () => {
                             const res = await signInWithGoogle();
                             if (!res.ok) showToast(res.error || 'Gagal login Google');
                           }}
-                          className="w-full py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[13px] font-semibold flex items-center justify-center gap-2"
+                          className="w-full py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-note font-semibold flex items-center justify-center gap-2"
                         >
                           <GoogleLogo className="w-4 h-4 shrink-0" /> Masuk dengan Google
                         </button>
-                        <div className="text-[11px] text-center text-[var(--text-tertiary)]">
+                        <div className="type-label text-center text-[var(--text-tertiary)]">
                           atau pakai email
                         </div>
                         <input
@@ -849,14 +885,14 @@ export const LainnyaView: React.FC = () => {
                           value={cloudEmail}
                           onChange={(e) => setCloudEmail(e.target.value)}
                           placeholder="Email..."
-                          className="w-full rounded-[10px] ios-card px-3 py-2 text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+                          className="w-full rounded-[10px] ios-card px-3 py-2 type-note outline-none placeholder:text-[var(--text-tertiary)]"
                         />
                         <input
                           type="password"
                           value={cloudPassword}
                           onChange={(e) => setCloudPassword(e.target.value)}
                           placeholder="Password..."
-                          className="w-full rounded-[10px] ios-card px-3 py-2 text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+                          className="w-full rounded-[10px] ios-card px-3 py-2 type-note outline-none placeholder:text-[var(--text-tertiary)]"
                         />
                         <div className="flex gap-2">
                           <button
@@ -868,7 +904,7 @@ export const LainnyaView: React.FC = () => {
                               setCloudAuthLoading(false);
                               showToast(res.ok ? 'Berhasil masuk & sync!' : res.error || 'Gagal masuk');
                             }}
-                            className="flex-1 py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12.5px] font-semibold disabled:opacity-50"
+                            className="flex-1 py-2.5 rounded-[12px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold disabled:opacity-50"
                           >
                             Masuk
                           </button>
@@ -881,7 +917,7 @@ export const LainnyaView: React.FC = () => {
                               setCloudAuthLoading(false);
                               showToast(res.ok ? 'Akun dibuat! Cek email / login.' : res.error || 'Gagal daftar');
                             }}
-                            className="flex-1 py-2.5 rounded-[12px] ios-card text-[12.5px] font-medium disabled:opacity-50"
+                            className="flex-1 py-2.5 rounded-[12px] ios-card type-label font-medium disabled:opacity-50"
                           >
                             Daftar
                           </button>
@@ -907,10 +943,14 @@ export const LainnyaView: React.FC = () => {
                   >
                     <Upload className="w-4 h-4" /> Impor Cadangan (JSON)
                   </button>
+                  <button type="button" className="w-full py-3 px-4 ios-input-well rounded-xl"
+                    onClick={() => { if (importBackupJSON()) showToast('Salinan dipulihkan.'); }}>
+                    Pulihkan salinan sebelum perubahan terakhir
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
-                      resetAllData(true);
+                      if (!clearTransactions()) return;
                       setActiveModal(null);
                       showToast('Semua transaksi dikosongkan.');
                     }}
@@ -928,14 +968,14 @@ export const LainnyaView: React.FC = () => {
               {activeModal === 'pin' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between rounded-[14px] ios-input-well px-4 py-3">
-                    <span className="text-[15px] font-medium">Aktifkan Kunci PIN</span>
+                    <span className="type-body font-medium">Aktifkan Kunci PIN</span>
                     <IosSwitch
                       checked={settings.pinEnabled}
                       onChange={() => updateSettings({ pinEnabled: !settings.pinEnabled })}
                     />
                   </div>
                   <label className="block rounded-[14px] ios-input-well px-4 py-3">
-                    <span className="text-[11.5px] text-[var(--text-secondary)] block mb-1">
+                    <span className="type-label text-[var(--text-secondary)] block mb-1">
                       PIN 4 Digit
                     </span>
                     <input
@@ -944,7 +984,7 @@ export const LainnyaView: React.FC = () => {
                       inputMode="numeric"
                       value={pinDraft}
                       onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                      className="w-full bg-transparent text-xl font-bold tracking-[0.5em] outline-none"
+                      className="w-full bg-transparent type-page font-bold tracking-[0.5em] outline-none"
                     />
                   </label>
                   <button

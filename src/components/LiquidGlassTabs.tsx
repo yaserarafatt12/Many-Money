@@ -284,7 +284,7 @@ export function LiquidGlassTabs<T extends string | number>({
               type="button"
               onClick={() => commitTabByIndex(idx)}
               className={`relative z-20 flex-1 h-full flex items-center justify-center gap-1 px-1.5 rounded-full cursor-pointer select-none focus:outline-none ${
-                size === 'sm' ? 'text-[11.5px]' : 'text-[12.5px]'
+                size === 'sm' ? 'type-label' : 'type-label'
               } font-medium tracking-tight transition-colors duration-200 ${
                 isActive
                   ? isLight

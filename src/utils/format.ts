@@ -1,4 +1,4 @@
-import { CurrencyCode, Transaction, Category, Account } from '../types';
+import type { CurrencyCode, Transaction, Category, Account } from '../types';
 
 export const CURRENCIES: Record<
   CurrencyCode,
@@ -49,7 +49,7 @@ export function formatMoney(
     maximumFractionDigits: maxFrac,
   });
   if (!withSymbol) return `${sign}${formatted}`;
-  return `${sign}${meta.symbol} ${formatted}`;
+  return `${sign}${meta.symbol}\u00a0${formatted}`;
 }
 
 export function formatCompactMoney(amount: number, currency: CurrencyCode = 'IDR'): string {

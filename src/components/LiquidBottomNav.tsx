@@ -109,8 +109,11 @@ export const LiquidBottomNav: React.FC<LiquidBottomNavProps> = ({
   const getIndexFromClientX = useCallback(
     (clientX: number) => {
       const el = trackRef.current;
-      if (!el || slotWidth <= 0) return { idx: activeIndex, clampedX: 0 };
+      if (!el) return { idx: activeIndex, clampedX: 0 };
       const rect = el.getBoundingClientRect();
+      const trackWidth = rect.width - PAD_X * 2;
+      const slotWidth = trackWidth / itemCount;
+      if (slotWidth <= 0) return { idx: activeIndex, clampedX: 0 };
       const relX = clientX - rect.left - PAD_X;
       const minCenter = PAD_X + slotWidth / 2;
       const maxCenter = PAD_X + trackWidth - slotWidth / 2;
@@ -118,7 +121,7 @@ export const LiquidBottomNav: React.FC<LiquidBottomNavProps> = ({
       const idx = Math.max(0, Math.min(itemCount - 1, Math.floor(relX / slotWidth)));
       return { idx, clampedX };
     },
-    [activeIndex, itemCount, slotWidth, trackWidth]
+    [activeIndex, itemCount]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -166,7 +169,7 @@ export const LiquidBottomNav: React.FC<LiquidBottomNavProps> = ({
     }
     activePointerIdRef.current = null;
 
-    const finalIdx = hoverIndex ?? activeIndex;
+    const finalIdx = getIndexFromClientX(e.clientX).idx;
     setIsHolding(false);
     setHoverIndex(null);
     stretchScaleX.set(1);
@@ -343,8 +346,8 @@ export const LiquidBottomNav: React.FC<LiquidBottomNavProps> = ({
                           ? 'text-[#0b0f17]'
                           : 'text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.4)]'
                         : isLight
-                          ? 'text-[#0b0f17]/45'
-                          : 'text-white/45'
+                          ? 'text-[#343640]'
+                          : 'text-[#ceced8]'
                     }`}
                     animate={{
                       scale: isBeingHeld ? 1.16 : isActive ? 1.04 : 0.96,
@@ -352,7 +355,7 @@ export const LiquidBottomNav: React.FC<LiquidBottomNavProps> = ({
                     transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                   >
                     <Icon className="w-[18px] h-[18px]" />
-                    <span className="text-[9.5px] font-bold tracking-tight leading-none">
+                    <span className="type-label font-bold tracking-tight leading-none">
                       {label}
                     </span>
                   </motion.div>

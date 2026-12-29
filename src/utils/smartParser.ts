@@ -1,4 +1,6 @@
-import { Account, Category, Transaction, TransactionType } from '../types';
+import { parseMoney, units } from './money.ts';
+import { validDate } from './periods.ts';
+import type { Account, Category, Transaction, TransactionType } from '../types';
 
 export interface ParsedTransactionDraft {
   type?: TransactionType;
@@ -7,6 +9,9 @@ export interface ParsedTransactionDraft {
   categoryId?: string;
   accountId?: string;
   date?: string;
+  toAccountId?: string;
+  currency?: string;
+  confirmDirection?: boolean;
 }
 
 const EXPENSE_KEYWORDS: Record<string, string[]> = {
@@ -231,38 +236,25 @@ function parseSpokenAmount(text: string): { amount?: number; matchedToken?: stri
     return { amount: 500000, matchedToken: 'setengah juta' };
   }
 
-  // Match numbers with Indonesian/English multipliers: 15rb, 15 ribu, 1.5jt, 2 juta, 50k, 5000, 15.000
-  const regex = /(\d+(?:[.,]\d+)?)\s*(juta|jt|ribu|rb|k|m)?\b/gi;
-  let bestAmount: number | undefined;
-  let bestToken: string | undefined;
-
-  for (const match of normalized.matchAll(regex)) {
-    const rawNum = match[1];
-    const unit = (match[2] || '').toLowerCase();
-    const full = match[0];
-
-    let numVal: number;
-    if (unit === 'jt' || unit === 'juta' || unit === 'm') {
-      numVal = parseFloat(rawNum.replace(',', '.')) * 1_000_000;
-    } else if (unit === 'rb' || unit === 'ribu' || unit === 'k') {
-      numVal = parseFloat(rawNum.replace(',', '.')) * 1_000;
-    } else {
-      // Plain number: treat 15.000 or 15,000 (3 digits after separator) as thousand grouping
-      if (/^\d{1,3}([.,]\d{3})+$/.test(rawNum)) {
-        numVal = parseInt(rawNum.replace(/[.,]/g, ''), 10);
-      } else {
-        numVal = parseFloat(rawNum.replace(',', '.'));
-      }
-    }
-
-    if (Number.isFinite(numVal) && numVal > 0) {
-      bestAmount = Math.round(numVal * 100) / 100;
-      bestToken = full;
-    }
-  }
-
-  return { amount: bestAmount, matchedToken: bestToken };
+  const tokens = [...normalized.matchAll(/(\d+(?:[.,]\d+)*)\s*(juta|jt|ribu|rb|k|m)?\b/gi)];
+  const weighted = tokens.filter(m => m[2]);
+  const choices = weighted.length ? weighted : tokens;
+  if (choices.length !== 1) return {};
+  const [matchedToken, raw, unit] = choices[0];
+  const n = parseMoney(raw);
+  if (!n) return {};
+  const factor = !unit ? 1 : /^(juta|jt|m)$/.test(unit) ? 1_000_000 : 1_000;
+  return { amount: units(n) * factor / 100, matchedToken: matchedToken.trim() };
 }
+
+function currencyOf(text: string) {
+  if (/\b(?:egp|le|geneh)\b|e£/i.test(text)) return 'EGP';
+  if (/\b(?:idr|rupiah)\b|\brp(?=\b|\d)/i.test(text)) return 'IDR';
+  return text.match(/\b(usd|eur|sgd|myr|jpy|gbp|sar)\b/i)?.[0].toUpperCase();
+}
+
+const escapeWord = (s: string) => s.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+const containsWord = (s: string, word: string) => new RegExp('\\b' + escapeWord(word) + '\\b', 'i').test(s);
 
 function capitalizeTitle(s: string): string {
   const trimmed = s.replace(/\s+/g, ' ').trim();
@@ -279,35 +271,23 @@ export function parseVoiceToTransaction(
   const lower = transcript.toLowerCase().trim();
   if (!lower) return {};
 
-  // 1. Amount
-  const { amount, matchedToken } = parseSpokenAmount(lower);
-
-  // 2. Type
-  let type: TransactionType = 'expense';
-  if (lower.includes('transfer') || lower.includes('pindah saldo')) {
-    type = 'transfer';
-  } else if (INCOME_TRIGGER_WORDS.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(lower))) {
-    type = 'income';
-  }
-
-  // 3. Account match
-  let accountId: string | undefined;
-  for (const acc of accounts) {
-    const accLower = acc.name.toLowerCase();
-    if (lower.includes(accLower)) {
-      accountId = acc.id;
-      break;
-    }
-  }
-  if (!accountId) {
-    if (/\b(cash|tunai|dompet)\b/i.test(lower)) {
-      accountId = accounts.find((a) => a.group === 'cash')?.id;
-    } else if (/\b(bank|bca|bri|bni|mandiri|jago|blu|qris|debit|rekening|tf)\b/i.test(lower)) {
-      accountId = accounts.find((a) => a.group === 'bank' || a.group === 'debit')?.id;
-    } else if (/\b(kartu|kredit|cc)\b/i.test(lower)) {
-      accountId = accounts.find((a) => a.group === 'card')?.id;
-    }
-  }
+  const months = 'januari februari maret april mei juni juli agustus september oktober november desember'.split(' ');
+  const stamp = lower.match(/\b(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b(?:\s+(\d{4}))?/);
+  const date = stamp && stamp[3] ? [stamp[3], String(months.indexOf(stamp[2]) + 1).padStart(2,'0'), stamp[1].padStart(2,'0')].join('-') : undefined;
+  const { amount, matchedToken } = parseSpokenAmount(stripNoiseTokens(lower.replace(stamp?.[0] ?? '', ' ')));
+  const income = INCOME_TRIGGER_WORDS.some(w => containsWord(lower, w));
+  const type: TransactionType = income ? 'income' : /\b(transfer|pindah saldo|tf)\b/.test(lower) ? 'transfer' : 'expense';
+  const accountFor = (part: string) => {
+    const exact = [...accounts].sort((a,b) => b.name.length - a.name.length).find(a => containsWord(part, a.name));
+    if (exact) return exact.id;
+    if (/\b(cash|tunai|dompet)\b/.test(part)) return accounts.find(a => a.group === 'cash')?.id;
+    if (/\b(bank|bca|bri|bni|mandiri|jago|blu|qris|debit|rekening)\b/.test(part))
+      return accounts.find(a => a.group === 'bank' || a.group === 'debit')?.id;
+    if (/\b(kartu|kredit|cc)\b/.test(part)) return accounts.find(a => a.group === 'card')?.id;
+  };
+  const [origin, destination] = lower.split(/\b(?:ke|menuju)\b/);
+  const accountId = type === 'transfer' ? accountFor(origin) : accountFor(destination || '') ?? accountFor(lower);
+  const toAccountId = type === 'transfer' && destination ? accountFor(destination) : undefined;
 
   // 4. Clean title (strip amount token, currency words, and account filler phrases)
   let cleaned = transcript;
@@ -324,7 +304,7 @@ export function parseVoiceToTransaction(
   if (accountId) {
     const accName = accounts.find((a) => a.id === accountId)?.name;
     if (accName) {
-      cleaned = cleaned.replace(new RegExp(`\\b${accName}\\b`, 'gi'), ' ').replace(/\s+/g, ' ').trim();
+      cleaned = cleaned.replace(new RegExp(`\\b${escapeWord(accName)}\\b`, 'gi'), ' ').replace(/\s+/g, ' ').trim();
     }
   }
 
@@ -345,10 +325,11 @@ export function parseVoiceToTransaction(
       categoryId = pastMatch.categoryId;
     } else {
       const dict = type === 'income' ? INCOME_KEYWORDS : EXPENSE_KEYWORDS;
+      if (type === 'expense' && containsWord(lower, 'air pdam')) categoryId = 'cat-kebutuhan';
       for (const [catId, words] of Object.entries(dict)) {
         if (
           categories.some((c) => c.id === catId && c.type === type) &&
-          words.some((w) => lower.includes(w))
+          !categoryId && words.some(w => containsWord(lower, w))
         ) {
           categoryId = catId;
           break;
@@ -368,7 +349,10 @@ export function parseVoiceToTransaction(
     amount,
     title: title || undefined,
     categoryId,
-    accountId,
+    accountId, toAccountId,
+    date: date && validDate(date) ? date : undefined,
+    currency: currencyOf(lower),
+    confirmDirection: !income && lower.includes('uang saku'),
   };
 }
 
@@ -419,28 +403,8 @@ function extractAmountFromReceiptLine(line: string): number | null {
 }
 
 function parseReceiptNumberToken(raw: string): number | null {
-  const digitsOnly = raw.replace(/[.,]/g, '');
-  if (digitsOnly.length > 10) return null;
-
-  let val: number;
-  if (/^\d{1,3}(\.\d{3})+,\d{2}$/.test(raw)) {
-    val = parseFloat(raw.replace(/\./g, '').replace(',', '.'));
-  } else if (/^\d{1,3}(,\d{3})+\.\d{2}$/.test(raw)) {
-    val = parseFloat(raw.replace(/,/g, ''));
-  } else if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) {
-    val = parseInt(digitsOnly, 10);
-  } else if (/^\d+[.,]\d{2}$/.test(raw)) {
-    val = parseFloat(raw.replace(',', '.'));
-  } else if (/^\d+$/.test(raw)) {
-    val = parseInt(raw, 10);
-  } else {
-    val = parseFloat(raw.replace(/[.,]/g, ''));
-  }
-
-  if (Number.isFinite(val) && val >= 1 && val <= 100_000_000) {
-    return Math.round(val * 100) / 100;
-  }
-  return null;
+  const value = parseMoney(raw);
+  return value && value > 0 ? value : null;
 }
 
 export function parseReceiptText(
@@ -560,6 +524,7 @@ export function parseReceiptText(
     amount: totalAmount,
     title: merchant ? capitalizeTitle(merchant) : 'Belanja Struk',
     categoryId,
-    date,
+    date: date && validDate(date) ? date : undefined,
+    currency: currencyOf(ocrText),
   };
 }

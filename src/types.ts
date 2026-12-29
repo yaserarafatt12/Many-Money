@@ -87,10 +87,12 @@ export interface Transaction {
   isFavorite?: boolean;
   tags?: string[];
   recurringId?: string;
+  allocations?: { period: string; amount: number; categoryId?: string }[];
 }
 
 export interface Budget {
   id: string;
+  period?: string; // YYYY-MM. Legacy entries without a period are templates.
   categoryId: string; // 'total' or specific categoryId
   amount: number;
 }
@@ -124,7 +126,9 @@ export interface AppSettings {
   language: 'id' | 'en';
   hasOnboarded: boolean;
   monthStartDay: number;
+  previousCycles?: { until: string; day: number }[];
   carryOverBalance: boolean;
+  carryOverCategories?: boolean;
   pinEnabled: boolean;
   pinCode: string;
   reminderEnabled: boolean;

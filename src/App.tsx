@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Lock } from 'lucide-react';
 import { MainTab, Transaction, TransaksiSubTab } from './types';
 import { MoneyProvider, useMoneyStore } from './store/useMoneyStore';
@@ -15,7 +14,7 @@ import { AsetView } from './views/AsetView';
 import { LainnyaView } from './views/LainnyaView';
 
 const AppShell: React.FC = () => {
-  const { settings, transactions, budgets } = useMoneyStore();
+  const { settings, transactions, budgets, plan, today } = useMoneyStore();
   const isLight = settings.theme === 'light';
   const t = STRINGS[settings.language];
 
@@ -116,7 +115,8 @@ const AppShell: React.FC = () => {
 
   const handleOpenAdd = (date?: string, startVoice = false) => {
     setEditingTx(null);
-    setDefaultTxDate(date);
+    const inCycle = today >= plan.range.start && today < plan.range.end;
+    setDefaultTxDate(date ?? (inCycle ? today : plan.key + '-01'));
     setAutoStartVoice(startVoice);
     setTxModalOpen(true);
   };
@@ -161,8 +161,8 @@ const AppShell: React.FC = () => {
           <div className="w-12 h-12 rounded-full ios-input-well flex items-center justify-center mx-auto mb-3">
             <Lock className="w-5 h-5" />
           </div>
-          <h1 className="text-[19px] font-bold mb-1">Many Money Terkunci</h1>
-          <p className="text-[13px] text-[var(--text-secondary)] mb-5">
+          <h1 className="type-section font-bold mb-1">Many Money Terkunci</h1>
+          <p className="type-note text-[var(--text-secondary)] mb-5">
             Masukkan 4 digit PIN kamu
           </p>
           <div className="flex justify-center gap-3 mb-6">
@@ -188,7 +188,7 @@ const AppShell: React.FC = () => {
                   onClick={() =>
                     k === '⌫' ? setPinInput((p) => p.slice(0, -1)) : handlePinDigit(k)
                   }
-                  className="py-3 rounded-2xl ios-input-well text-[18px] font-bold active:opacity-70 transition"
+                  className="py-3 rounded-2xl ios-input-well type-section font-bold active:opacity-70 transition"
                 >
                   {k}
                 </button>
@@ -216,8 +216,8 @@ const AppShell: React.FC = () => {
               <div className="flex items-center gap-2.5 min-w-0">
                 <Bell className="w-4 h-4 shrink-0" style={{ color: 'var(--sys-orange)' }} />
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold truncate">{t.reminderBannerTitle}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)]">
+                  <div className="type-note font-semibold truncate">{t.reminderBannerTitle}</div>
+                  <div className="type-label text-[var(--text-secondary)]">
                     {t.reminderBannerSub} {settings.reminderTime}
                   </div>
                 </div>
@@ -226,14 +226,14 @@ const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setReminderDismissedDate(toISODate(new Date()))}
-                  className="px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)]"
+                  className="px-2.5 py-1 rounded-full type-label font-medium text-[var(--text-secondary)]"
                 >
                   {t.dismiss}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleOpenAdd()}
-                  className="px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12px] font-semibold"
+                  className="px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold"
                 >
                   {t.logNow}
                 </button>
@@ -245,12 +245,12 @@ const AppShell: React.FC = () => {
           <div className="px-4 pt-3">
             <div className="ios-card px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold truncate">
+                <div className="type-note font-semibold truncate">
                   {settings.language === 'en'
                     ? 'Set an Expense Budget?'
                     : 'Atur Anggaran Pengeluaran?'}
                 </div>
-                <div className="text-[11px] text-[var(--text-secondary)]">
+                <div className="type-label text-[var(--text-secondary)]">
                   {settings.language === 'en'
                     ? 'Keep your monthly spending on track'
                     : 'Biar pengeluaran bulananmu lebih terkontrol'}
@@ -263,7 +263,7 @@ const AppShell: React.FC = () => {
                     localStorage.setItem('many-money-budget-prompt-dismissed', '1');
                     setShowBudgetPrompt(false);
                   }}
-                  className="px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)]"
+                  className="px-2.5 py-1 rounded-full type-label font-medium text-[var(--text-secondary)]"
                 >
                   {settings.language === 'en' ? 'Later' : 'Nanti'}
                 </button>
@@ -275,7 +275,7 @@ const AppShell: React.FC = () => {
                     setStatistikSubTab('anggaran');
                     setActiveTab('statistik');
                   }}
-                  className="px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12px] font-semibold"
+                  className="px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold"
                 >
                   {settings.language === 'en' ? 'Set Now' : 'Atur Sekarang'}
                 </button>
@@ -283,61 +283,24 @@ const AppShell: React.FC = () => {
             </div>
           </div>
         )}
-        <AnimatePresence mode="wait">
-          {activeTab === 'transaksi' && (
-            <motion.div
-              key="transaksi"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16 }}
-            >
-              <TransaksiView
-                subTab={transaksiSubTab}
-                onSubTabChange={setTransaksiSubTab}
-                onAddTransaction={handleOpenAdd}
-                onEditTransaction={handleOpenEdit}
-                memoModalTrigger={memoModalTrigger}
-              />
-            </motion.div>
-          )}
-          {activeTab === 'statistik' && (
-            <motion.div
-              key="statistik"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16 }}
-            >
-              <StatistikView
-                subTab={statistikSubTab}
-                onSubTabChange={setStatistikSubTab}
-              />
-            </motion.div>
-          )}
-          {activeTab === 'aset' && (
-            <motion.div
-              key="aset"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16 }}
-            >
-              <AsetView />
-            </motion.div>
-          )}
-          {activeTab === 'lainnya' && (
-            <motion.div
-              key="lainnya"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16 }}
-            >
-              <LainnyaView />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {activeTab === 'transaksi' && (
+          <TransaksiView
+            subTab={transaksiSubTab}
+            onSubTabChange={setTransaksiSubTab}
+            onAddTransaction={handleOpenAdd}
+            onEditTransaction={handleOpenEdit}
+            memoModalTrigger={memoModalTrigger}
+          />
+        )}
+        {activeTab === 'statistik' && (
+          <StatistikView
+            onEditTransaction={handleOpenEdit}
+            subTab={statistikSubTab}
+            onSubTabChange={setStatistikSubTab}
+          />
+        )}
+        {activeTab === 'aset' && <AsetView />}
+        {activeTab === 'lainnya' && <LainnyaView />}
 
         <LiquidBottomNav
           activeTab={activeTab}

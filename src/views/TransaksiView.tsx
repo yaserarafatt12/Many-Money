@@ -1,3 +1,5 @@
+import { Funding, LimitSummary } from '../components/BudgetSummary';
+import { monthName, shiftMonth, validDate } from '../utils/periods';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -60,7 +62,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
     transactions,
     categories,
     accounts,
-    budgets,
+    plan, selectPeriod, needsReview,
     memos,
     settings,
     addMemo,
@@ -77,10 +79,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
   const currentDay = now.getDate();
-  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-
-  const [year, setYear] = useState(currentYear);
-  const [month, setMonth] = useState(currentMonth);
+  const year = Number(plan.key.slice(0,4));
+  const month = Number(plan.key.slice(5)) - 1;
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -110,13 +110,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
 
   const shiftPeriod = (dir: -1 | 1) => {
     if (navigator.vibrate) navigator.vibrate(5);
-    if (subTab === 'bulanan') {
-      setYear((y) => y + dir);
-      return;
-    }
-    const d = new Date(year, month + dir, 1);
-    setYear(d.getFullYear());
-    setMonth(d.getMonth());
+    setSelectedCalDate(null);
+    selectPeriod(shiftMonth(plan.key, dir * (subTab === 'bulanan' ? 12 : 1)));
   };
 
   const basePeriodTransactions = useMemo(() => {
@@ -136,7 +131,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const periodTransactions = useMemo(() => {
     return basePeriodTransactions.filter((tx) => {
       if (onlyFavorites && !tx.isFavorite) return false;
-      if (selectedAccounts.length > 0 && !selectedAccounts.includes(tx.accountId)) return false;
+      if (selectedAccounts.length > 0 && !selectedAccounts.includes(tx.accountId) && !selectedAccounts.includes(tx.toAccountId ?? '')) return false;
       if (
         tx.type === 'income' &&
         selectedIncomeCats.length > 0 &&
@@ -175,23 +170,13 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const totals = useMemo(() => {
     let income = 0;
     let expense = 0;
-    for (const tx of periodTransactions) {
+    for (const tx of basePeriodTransactions) {
+      if (tx.date > todayISO) continue;
       if (tx.type === 'income') income += tx.amount;
       if (tx.type === 'expense') expense += tx.amount;
     }
     return { income, expense, net: income - expense };
-  }, [periodTransactions]);
-
-  const expenseRatio =
-    totals.income > 0 ? Math.min(100, Math.round((totals.expense / totals.income) * 100)) : 0;
-  const savedPct = totals.income > 0 ? Math.max(0, 100 - expenseRatio) : 0;
-
-  const savedColor =
-    savedPct >= 50
-      ? 'var(--sys-green)'
-      : savedPct >= 25
-        ? 'var(--sys-orange)'
-        : 'var(--sys-red)';
+  }, [basePeriodTransactions, todayISO]);
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, Transaction[]>();
@@ -278,16 +263,6 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
     });
   }, [periodTransactions, year]);
 
-  const totalBudget = budgets.find((b) => b.categoryId === 'total')?.amount || 0;
-  const budgetPct =
-    totalBudget > 0 ? Math.min(100, Math.round((totals.expense / totalBudget) * 100)) : 0;
-  const budgetColor =
-    budgetPct >= 90
-      ? 'var(--sys-red)'
-      : budgetPct >= 65
-        ? 'var(--sys-orange)'
-        : 'var(--sys-green)';
-  const todayDayPct = Math.round((currentDay / daysInCurrentMonth) * 100);
 
   const openMemoModal = (memo?: MemoNote) => {
     if (memo) {
@@ -305,6 +280,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   };
 
   const handleSaveMemo = () => {
+    if (!validDate(memoDate)) return window.alert('Periksa tanggal memo.');
     if (!memoTitle.trim() && !memoContent.trim()) return;
     if (editingMemo) {
       updateMemo(editingMemo.id, {
@@ -344,6 +320,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
         catTotals.set(tx.categoryId, (catTotals.get(tx.categoryId) || 0) + tx.amount);
         if (selectedExpenseCats.includes(tx.categoryId)) selExp += tx.amount;
       }
+      if (tx.type === 'transfer' && tx.toAccountId)
+        accTotals.set(tx.toAccountId, (accTotals.get(tx.toAccountId) ?? 0) + tx.amount);
       accTotals.set(
         tx.accountId,
         (accTotals.get(tx.accountId) || 0) + (tx.type === 'income' ? tx.amount : -tx.amount)
@@ -379,7 +357,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
           >
             <ChevronLeft className="w-[19px] h-[19px]" />
           </button>
-          <span className="text-[16px] font-bold tracking-[-0.015em] px-1">
+          <span className="type-body font-bold tracking-[-0.015em] px-1">
             {subTab === 'bulanan' ? String(year) : formatMonthYear(year, month)}
           </span>
           <button
@@ -407,7 +385,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
         >
           <button
             type="button"
-            onClick={() => setShowSearch((s) => !s)}
+            onClick={() => { if (showSearch) setSearchQuery(''); setShowSearch(s => !s); }}
             className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
               showSearch
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
@@ -463,7 +441,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari transaksi atau kategori"
-                className="w-full bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+                className="w-full bg-transparent type-note outline-none placeholder:text-[var(--text-tertiary)]"
               />
               {searchQuery && (
                 <button type="button" onClick={() => setSearchQuery('')}>
@@ -475,55 +453,32 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Borderless Apple Wallet Hero Balance Block (Straight on Canvas — No Heavy Box!) */}
-      {subTab !== 'deskripsi' && (
-        <div className="px-1 pt-1 pb-5">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[13px] font-medium text-[var(--text-secondary)]">
-              Saldo Periode
-            </span>
-            {totals.income > 0 && (
-              <span
-                className="text-[12px] font-semibold tabular-nums"
-                style={{ color: savedColor }}
-              >
-                {savedPct}% tersisa
-              </span>
-            )}
-          </div>
-
-          <div className="text-[40px] font-bold tabular-nums tracking-[-0.035em] leading-[1.08] mb-3.5">
-            {formatMoney(totals.net, settings.currency, true, dec)}
-          </div>
-
-          {/* Slim 4px Apple Progress Track */}
-          <div className="h-[4px] w-full rounded-full ios-input-well overflow-hidden mb-3">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${Math.max(3, savedPct)}%`,
-                backgroundColor: savedColor,
-              }}
-            />
-          </div>
-
-          {/* Clean Inline Cashflow Strip */}
-          <div className="flex items-center justify-between text-[13px] tabular-nums">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[var(--text-secondary)]">Masuk</span>
-              <span className="font-semibold" style={{ color: 'var(--sys-green)' }}>
-                {formatMoney(totals.income, settings.currency, true, dec)}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[var(--text-secondary)]">Keluar</span>
-              <span className="font-semibold" style={{ color: 'var(--sys-red)' }}>
-                {formatMoney(totals.expense, settings.currency, true, dec)}
-              </span>
-            </div>
-          </div>
-        </div>
+      {subTab === 'harian' && needsReview.length > 0 && (
+        <section className="ios-card p-4 mb-4 space-y-2">
+          <h2 className="type-section">Perlu diperiksa ({needsReview.length})</h2>
+          <p className="type-note">Buka catatan lama untuk memperbaiki tanggal, nominal atau rekening. Saldo bisa belum sesuai.</p>
+          {needsReview.map(tx => (
+            <button key={tx.id} className="money-line w-full py-2 type-note" onClick={() => onEditTransaction(tx)}>
+              <span>{tx.title} {tx.date || 'Tanpa tanggal'}</span>
+              <strong>{formatMoney(tx.amount, settings.currency)} →</strong>
+            </button>
+          ))}
+        </section>
       )}
+      {subTab !== 'deskripsi' && <div className="pb-4">
+        {subTab !== 'bulanan' && <Funding onEdit={onEditTransaction} />}
+        <div className="money-line type-note font-semibold mb-1">
+          <span>Arus kas {subTab === 'bulanan' ? year : monthName(plan.key)}</span>
+          <span>{formatMoney(totals.net, settings.currency, true, dec)}</span>
+        </div>
+        <div className="money-strip type-note tabular-nums">
+          <div>Masuk <strong style={{color:'var(--sys-green)'}}>{formatMoney(totals.income, settings.currency, true, dec)}</strong></div>
+          <div>Keluar <strong style={{color:'var(--sys-red)'}}>{formatMoney(totals.expense, settings.currency, true, dec)}</strong></div>
+        </div>
+        {(hasActiveFilter || searchQuery || onlyFavorites) && <p className="type-note mt-2">
+          Hasil filter daftar ({periodTransactions.length})
+        </p>}
+      </div>}
 
       {/* Compact Native iOS Segmented Control */}
       <div className="mb-5">
@@ -550,8 +505,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             {groupedByDate.length === 0 ? (
               <div className="ios-card p-10 text-center">
                 <Wallet className="w-7 h-7 text-[var(--text-tertiary)] mx-auto mb-2.5" />
-                <p className="font-semibold text-[15px] mb-1">Belum ada transaksi</p>
-                <p className="text-[13px] text-[var(--text-secondary)]">
+                <p className="font-semibold type-body mb-1">Belum ada transaksi</p>
+                <p className="type-note text-[var(--text-secondary)]">
                   Tap tombol + di kanan bawah untuk mencatat transaksi.
                 </p>
               </div>
@@ -562,13 +517,13 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                   <section key={date}>
                     {/* Clean iOS Section Header */}
                     <div className="flex items-baseline justify-between px-1.5 mb-2">
-                      <span className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                      <span className="type-note font-semibold text-[var(--text-secondary)]">
                         {hdr.dayNum} {hdr.monthShort} ·{' '}
                         <span style={{ color: hdr.isSunday ? 'var(--sys-red)' : undefined }}>
                           {hdr.dayFull}
                         </span>
                       </span>
-                      <div className="flex items-center gap-2.5 text-[12.5px] font-medium tabular-nums">
+                      <div className="flex items-center gap-2.5 type-label font-medium tabular-nums">
                         {inc > 0 && (
                           <span style={{ color: 'var(--sys-green)' }}>
                             +{formatMoney(inc, settings.currency, false, dec)}
@@ -593,14 +548,18 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onEditTransaction(tx)}
-                              className="w-full px-3.5 py-3 flex items-center gap-3 text-left active:bg-[var(--ios-fill-secondary)] transition"
+                              className="tx-row w-full px-3.5 py-3 flex items-center gap-3 text-left active:bg-[var(--ios-fill-secondary)] transition"
                             >
                               <CategoryBadge categoryId={tx.categoryId} type={tx.type} />
                               <div className="min-w-0 flex-1">
-                                <div className="text-[15px] font-medium tracking-[-0.01em] truncate">
+                                <div className="type-body font-medium tracking-[-0.01em] truncate">
                                   {tx.title}
                                 </div>
-                                <div className="text-[12.5px] text-[var(--text-secondary)] truncate flex items-center gap-1">
+                                {tx.date > todayISO && <p className="type-label">Rencana</p>}
+                                {Array.from(new Set(tx.allocations?.map(r => r.period))).map(key =>
+                                  <p key={key} className="type-label font-semibold text-[var(--sys-blue)]">Untuk {monthName(key)}</p>
+                                )}
+                                <div className="type-label text-[var(--text-secondary)] truncate flex items-center gap-1">
                                   <span className="truncate">
                                     {tx.type === 'transfer'
                                       ? `${acc?.name || 'Akun'} → ${toAcc?.name || 'Akun'}`
@@ -618,7 +577,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                                 </div>
                               </div>
                               <div
-                                className="text-[15px] font-semibold tabular-nums shrink-0"
+                                className="type-body font-semibold tabular-nums shrink-0"
                                 style={{
                                   color:
                                     tx.type === 'income'
@@ -667,7 +626,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 {DAYS_SHORT_ID.map((d, i) => (
                   <span
                     key={d}
-                    className="text-[11px] font-semibold uppercase tracking-wide"
+                    className="type-label font-semibold uppercase tracking-wide"
                     style={{ color: i === 0 ? 'var(--sys-red)' : 'var(--text-tertiary)' }}
                   >
                     {d}
@@ -688,7 +647,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                     <button
                       key={iso}
                       type="button"
-                      onClick={() => setSelectedCalDate(iso)}
+                      onClick={() => { if (!inMonth) selectPeriod(iso.slice(0,7)); setSelectedCalDate(iso); }}
                       className={`min-h-[64px] p-1 flex flex-col justify-between text-left border-b border-r transition ${
                         isSelected
                           ? 'bg-[var(--ios-fill)]'
@@ -699,7 +658,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                       style={{ borderColor: 'var(--ios-separator)' }}
                     >
                       <span
-                        className={`text-[11.5px] font-semibold px-1.5 py-0.5 rounded-full w-fit leading-none ${
+                        className={`type-label font-semibold px-1.5 py-0.5 rounded-full w-fit leading-none ${
                           isToday
                             ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                             : ''
@@ -714,7 +673,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                       </span>
 
                       {stat && (
-                        <div className="w-full text-right text-[9.5px] font-semibold tabular-nums leading-tight space-y-0.5">
+                        <div className="w-full text-right type-label font-semibold tabular-nums leading-tight space-y-0.5">
                           {stat.inc > 0 && (
                             <div className="truncate" style={{ color: 'var(--sys-green)' }}>
                               +{formatCompactMoney(stat.inc, settings.currency)}
@@ -736,17 +695,17 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             {selectedCalDate && (
               <div className="ios-card p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-[14px] font-semibold">{selectedCalDate}</span>
+                  <span className="type-note font-semibold">{selectedCalDate}</span>
                   <button
                     type="button"
                     onClick={() => onAddTransaction(selectedCalDate)}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[12px] font-semibold"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] type-label font-semibold"
                   >
                     <Plus className="w-3.5 h-3.5" /> Tambah
                   </button>
                 </div>
                 {selectedCalTransactions.length === 0 ? (
-                  <p className="text-[13px] text-[var(--text-secondary)]">
+                  <p className="type-note text-[var(--text-secondary)]">
                     Tidak ada transaksi di tanggal ini.
                   </p>
                 ) : (
@@ -760,10 +719,10 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <CategoryBadge categoryId={tx.categoryId} type={tx.type} size="sm" />
-                          <span className="text-[14px] font-medium truncate">{tx.title}</span>
+                          <span className="type-note font-medium truncate">{tx.title}</span>
                         </div>
                         <span
-                          className="text-[14px] font-semibold tabular-nums"
+                          className="type-note font-semibold tabular-nums"
                           style={{
                             color:
                               tx.type === 'income' ? 'var(--sys-green)' : 'var(--text-primary)',
@@ -800,18 +759,18 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                     className="w-full px-4 py-3.5 flex items-center justify-between text-left active:bg-[var(--ios-fill-secondary)] transition"
                   >
                     <div>
-                      <div className="text-[15px] font-semibold">{m.name}</div>
-                      <div className="text-[11.5px] text-[var(--text-tertiary)]">{m.range}</div>
+                      <div className="type-body font-semibold">{m.name}</div>
+                      <div className="type-label text-[var(--text-tertiary)]">{m.range}</div>
                     </div>
                     <div className="flex items-center gap-4 text-right tabular-nums">
-                      <div className="text-[13.5px] font-semibold" style={{ color: 'var(--sys-green)' }}>
+                      <div className="type-note font-semibold" style={{ color: 'var(--sys-green)' }}>
                         {formatMoney(m.inc, settings.currency, true, dec)}
                       </div>
                       <div>
-                        <div className="text-[13.5px] font-semibold" style={{ color: 'var(--sys-red)' }}>
+                        <div className="type-note font-semibold" style={{ color: 'var(--sys-red)' }}>
                           {formatMoney(m.exp, settings.currency, true, dec)}
                         </div>
-                        <div className="text-[11.5px] text-[var(--text-secondary)]">
+                        <div className="type-label text-[var(--text-secondary)]">
                           {formatMoney(m.inc - m.exp, settings.currency, true, dec)}
                         </div>
                       </div>
@@ -829,7 +788,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                         {m.weeks.map((w) => (
                           <div
                             key={w.label}
-                            className={`px-4 py-2.5 flex items-center justify-between text-[12.5px] tabular-nums ${
+                            className={`px-4 py-2.5 flex items-center justify-between type-label tabular-nums ${
                               w.isCurrentWeek ? 'bg-[var(--ios-fill-secondary)]' : ''
                             }`}
                           >
@@ -842,7 +801,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                                 <div style={{ color: 'var(--sys-red)' }}>
                                   {formatMoney(w.exp, settings.currency, false, dec)}
                                 </div>
-                                <div className="text-[11px] text-[var(--text-tertiary)]">
+                                <div className="type-label text-[var(--text-tertiary)]">
                                   {formatMoney(w.inc - w.exp, settings.currency, false, dec)}
                                 </div>
                               </div>
@@ -868,56 +827,12 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             transition={{ duration: 0.14 }}
             className="space-y-4"
           >
-            <div className="ios-card p-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[14px] font-semibold">Anggaran Bulanan</span>
-                <span
-                  className="text-[13px] font-bold tabular-nums"
-                  style={{ color: budgetColor }}
-                >
-                  {budgetPct}%
-                </span>
-              </div>
-
-              <div className="relative pt-5">
-                <div
-                  className="absolute top-0 -translate-x-1/2 text-[10px] font-semibold text-[var(--text-secondary)]"
-                  style={{ left: `${todayDayPct}%` }}
-                >
-                  Hari ini
-                </div>
-                <div className="h-[6px] rounded-full ios-input-well overflow-hidden relative">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${budgetPct}%`, backgroundColor: budgetColor }}
-                  />
-                  <div
-                    className="absolute top-0 bottom-0 w-[1.5px] bg-[var(--text-tertiary)]"
-                    style={{ left: `${todayDayPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[12.5px] tabular-nums mt-2.5 text-[var(--text-secondary)]">
-                  <span>Limit {formatMoney(totalBudget, settings.currency, true, dec)}</span>
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    Terpakai {formatMoney(totals.expense, settings.currency, true, dec)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="ios-card px-4 py-3.5 flex items-center justify-between">
-              <span className="text-[14px] text-[var(--text-secondary)]">
-                Pengeluaran Tunai & Bank
-              </span>
-              <span className="text-[15px] font-semibold tabular-nums">
-                {formatMoney(totals.expense, settings.currency, true, dec)}
-              </span>
-            </div>
+            <LimitSummary />
 
             <button
               type="button"
               onClick={() => setExportConfirmOpen(true)}
-              className="w-full ios-card px-4 py-3.5 flex items-center justify-center gap-2 text-[14px] font-semibold active:opacity-70 transition"
+              className="w-full ios-card px-4 py-3.5 flex items-center justify-center gap-2 type-note font-semibold active:opacity-70 transition"
               style={{ color: 'var(--sys-blue)' }}
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -939,8 +854,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             {memos.length === 0 ? (
               <div className="ios-card p-10 text-center">
                 <NotebookPen className="w-7 h-7 text-[var(--text-tertiary)] mx-auto mb-2.5" />
-                <p className="font-semibold text-[15px] mb-1">Belum ada memo</p>
-                <p className="text-[13px] text-[var(--text-secondary)]">
+                <p className="font-semibold type-body mb-1">Belum ada memo</p>
+                <p className="type-note text-[var(--text-secondary)]">
                   Tap tombol memo di kanan bawah untuk mencatat daftar belanja atau harga barang.
                 </p>
               </div>
@@ -950,7 +865,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 const d = parseISODate(memo.date);
                 return (
                   <div key={memo.id}>
-                    <div className="text-[12.5px] font-medium text-[var(--text-secondary)] px-1.5 mb-1.5">
+                    <div className="type-label font-medium text-[var(--text-secondary)] px-1.5 mb-1.5">
                       {hdr.dayFull}, {hdr.dayNum}/{String(d.getMonth() + 1).padStart(2, '0')}
                     </div>
                     <button
@@ -958,8 +873,8 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                       onClick={() => openMemoModal(memo)}
                       className="w-full ios-card p-4 text-left active:opacity-80 transition"
                     >
-                      <div className="text-[15.5px] font-semibold mb-1.5">{memo.title}</div>
-                      <p className="text-[13.5px] text-[var(--text-secondary)] whitespace-pre-line leading-relaxed">
+                      <div className="type-body font-semibold mb-1.5">{memo.title}</div>
+                      <p className="type-note text-[var(--text-secondary)] whitespace-pre-line leading-relaxed">
                         {memo.content}
                       </p>
                     </button>
@@ -991,7 +906,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             >
               <div className="w-9 h-1 rounded-full bg-[var(--text-tertiary)]/50 mx-auto mb-4 sm:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[17px] font-bold">
+                <h3 className="type-section font-bold">
                   {editingMemo ? 'Edit Memo' : 'Memo Baru'}
                 </h3>
                 <div className="flex items-center gap-2">
@@ -1023,28 +938,28 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                   type="date"
                   value={memoDate}
                   onChange={(e) => setMemoDate(e.target.value)}
-                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 text-[14px] font-medium outline-none"
+                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 type-note font-medium outline-none"
                 />
                 <input
                   type="text"
                   value={memoTitle}
                   onChange={(e) => setMemoTitle(e.target.value)}
                   placeholder="Judul memo"
-                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 text-[15px] font-semibold outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 type-body font-semibold outline-none placeholder:text-[var(--text-tertiary)]"
                 />
                 <textarea
                   rows={5}
                   value={memoContent}
                   onChange={(e) => setMemoContent(e.target.value)}
                   placeholder="Tulis daftar belanja atau harga barang..."
-                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 text-[14px] outline-none resize-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full rounded-[12px] ios-input-well px-3.5 py-2.5 type-note outline-none resize-none placeholder:text-[var(--text-tertiary)]"
                 />
               </div>
 
               <button
                 type="button"
                 onClick={handleSaveMemo}
-                className="w-full py-3.5 rounded-[14px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold text-[15px] active:opacity-85 transition"
+                className="w-full py-3.5 rounded-[14px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold type-body active:opacity-85 transition"
               >
                 Simpan Memo
               </button>
@@ -1091,7 +1006,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-[15px] font-bold px-1">
+                  <span className="type-body font-bold px-1">
                     {subTab === 'bulanan' ? String(year) : formatMonthYear(year, month)}
                   </span>
                   <button
@@ -1109,7 +1024,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                     setSelectedExpenseCats([]);
                     setSelectedAccounts([]);
                   }}
-                  className="text-[13px] font-semibold px-2 py-1"
+                  className="type-note font-semibold px-2 py-1"
                   style={{ color: hasActiveFilter ? 'var(--sys-blue)' : 'var(--text-tertiary)' }}
                 >
                   Reset
@@ -1117,7 +1032,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
               </div>
 
               {/* Instruction Banner */}
-              <div className="px-4 py-2 text-[12.5px] font-medium bg-[#5856D6]/20 text-[var(--text-primary)] shrink-0">
+              <div className="px-4 py-2 type-label font-medium bg-[#5856D6]/20 text-[var(--text-primary)] shrink-0">
                 Silahkan pilih item yang ingin Anda filter
               </div>
 
@@ -1128,7 +1043,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
               >
                 {/* Pendapatan Ring */}
                 <div className="flex flex-col items-center">
-                  <span className="text-[11.5px] text-[var(--text-secondary)] mb-1.5">Pendapatan</span>
+                  <span className="type-label text-[var(--text-secondary)] mb-1.5">Pendapatan</span>
                   <div className="relative w-14 h-14 flex items-center justify-center mb-1.5">
                     <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90">
                       <circle
@@ -1150,16 +1065,16 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                         strokeLinecap="round"
                       />
                     </svg>
-                    <span className="absolute text-[12px] font-bold">{filterSummary.incPct}%</span>
+                    <span className="absolute type-label font-bold">{filterSummary.incPct}%</span>
                   </div>
-                  <span className="text-[12px] font-semibold tabular-nums">
+                  <span className="type-label font-semibold tabular-nums">
                     {formatMoney(filterSummary.totalInc, settings.currency, dec)}
                   </span>
                 </div>
 
                 {/* Pengeluaran Ring */}
                 <div className="flex flex-col items-center">
-                  <span className="text-[11.5px] text-[var(--text-secondary)] mb-1.5">Pengeluaran</span>
+                  <span className="type-label text-[var(--text-secondary)] mb-1.5">Pengeluaran</span>
                   <div className="relative w-14 h-14 flex items-center justify-center mb-1.5">
                     <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90">
                       <circle
@@ -1181,17 +1096,17 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                         strokeLinecap="round"
                       />
                     </svg>
-                    <span className="absolute text-[12px] font-bold">{filterSummary.expPct}%</span>
+                    <span className="absolute type-label font-bold">{filterSummary.expPct}%</span>
                   </div>
-                  <span className="text-[12px] font-semibold tabular-nums">
+                  <span className="type-label font-semibold tabular-nums">
                     {formatMoney(filterSummary.totalExp, settings.currency, dec)}
                   </span>
                 </div>
 
                 {/* Total */}
                 <div className="flex flex-col items-center justify-center">
-                  <span className="text-[11.5px] text-[var(--text-secondary)] mb-1">Total</span>
-                  <span className="text-[14px] font-bold tabular-nums text-center">
+                  <span className="type-label text-[var(--text-secondary)] mb-1">Total</span>
+                  <span className="type-note font-bold tabular-nums text-center">
                     {formatMoney(filterSummary.netTotal, settings.currency, dec)}
                   </span>
                 </div>
@@ -1213,7 +1128,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                       key={tb.id}
                       type="button"
                       onClick={() => setFilterTab(tb.id)}
-                      className={`py-2.5 text-[13px] font-semibold border-b-2 transition ${
+                      className={`py-2.5 type-note font-semibold border-b-2 transition ${
                         active
                           ? 'border-[#FF453A] text-[var(--text-primary)]'
                           : 'border-transparent text-[var(--text-secondary)]'
@@ -1273,7 +1188,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                             setCurrentSel(listItems.map((it) => it.id));
                           }
                         }}
-                        className="w-full px-4 py-3 flex items-center justify-between text-[13.5px] active:bg-[var(--ios-fill-secondary)]"
+                        className="w-full px-4 py-3 flex items-center justify-between type-note active:bg-[var(--ios-fill-secondary)]"
                       >
                         <div className="flex items-center gap-3">
                           <span
@@ -1287,7 +1202,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                           </span>
                           <span className="font-semibold">Pilih semua</span>
                         </div>
-                        <span className="text-[12.5px] text-[var(--text-secondary)]">Total</span>
+                        <span className="type-label text-[var(--text-secondary)]">Total</span>
                       </button>
 
                       {listItems.map((item) => {
@@ -1303,7 +1218,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                                   : [...prev, item.id]
                               )
                             }
-                            className="w-full px-4 py-3 flex items-center justify-between text-[13.5px] active:bg-[var(--ios-fill-secondary)]"
+                            className="w-full px-4 py-3 flex items-center justify-between type-note active:bg-[var(--ios-fill-secondary)]"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span
@@ -1326,7 +1241,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                               )}
                               <span className="font-medium truncate">{item.name}</span>
                             </div>
-                            <span className="text-[13px] font-semibold tabular-nums shrink-0 ml-2">
+                            <span className="type-note font-semibold tabular-nums shrink-0 ml-2">
                               {item.amount !== 0
                                 ? formatMoney(item.amount, settings.currency, dec)
                                 : '-'}
@@ -1346,7 +1261,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setFilterModalOpen(false)}
-                  className="w-full py-3 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold text-[14.5px]"
+                  className="w-full py-3 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-bold type-note"
                 >
                   Terapkan Filter
                 </button>
@@ -1359,12 +1274,12 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
       <ConfirmDialog
         open={exportConfirmOpen}
         title={t.exportConfirmTitle}
-        description={t.exportConfirmDesc}
+        description={monthName(plan.key) + ' (' + basePeriodTransactions.length + ' transaksi termasuk rencana). ' + t.exportConfirmDesc}
         confirmLabel={t.confirmExport}
         cancelLabel={t.cancel}
         onCancel={() => setExportConfirmOpen(false)}
         onConfirm={() => {
-          exportTransactionsToCSV(periodTransactions, categories, accounts, settings.currency);
+          exportTransactionsToCSV(basePeriodTransactions, categories, accounts, settings.currency);
           setExportConfirmOpen(false);
         }}
       />
