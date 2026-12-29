@@ -751,42 +751,102 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
 
             {type === 'income' && period && (
-              <section className="allocation mb-4 space-y-2 type-note">
-                <h3 className="type-section">Untuk anggaran</h3>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" aria-pressed={!splits.length} onClick={() => setSplits([])}>
+              <div className="mb-4 space-y-2">
+                <span className="type-label font-medium text-[var(--text-secondary)] block px-0.5">
+                  Untuk bulan
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={!splits.length}
+                    onClick={() => setSplits([])}
+                    className={`px-3.5 py-2 rounded-[12px] type-note font-semibold transition active:scale-95 ${
+                      !splits.length
+                        ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                        : 'ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
                     {monthName(period)}
                   </button>
-                  <button type="button" aria-pressed={splits.length === 1 && splits[0].period === shiftMonth(period,1)}
-                    onClick={() => setSplits([{period: shiftMonth(period,1), input: ''}])}>
-                    {monthName(shiftMonth(period,1))}
+                  <button
+                    type="button"
+                    aria-pressed={splits.length === 1 && splits[0].period === shiftMonth(period, 1)}
+                    onClick={() => setSplits([{ period: shiftMonth(period, 1), input: '' }])}
+                    className={`px-3.5 py-2 rounded-[12px] type-note font-semibold transition active:scale-95 ${
+                      splits.length === 1 && splits[0].period === shiftMonth(period, 1)
+                        ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                        : 'ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {monthName(shiftMonth(period, 1))}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSplits(prev => [...prev, { period: prev.at(-1)?.period ?? period, input: '' }])}
+                    className="px-3 py-2 rounded-[12px] type-note font-semibold ios-input-well text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition active:scale-95"
+                  >
+                    + Bagi
                   </button>
                 </div>
-                {!splits.length && <p>{periodRange(period, settings).label}</p>}
-                {splits.map((row,i) => (
-                  <div key={i} className="grid grid-cols-2 gap-2 py-2 border-t ios-divider">
-                    <input type="month" className="col-span-2" aria-label="Periode tujuan" min={period}
-                      value={row.period} onChange={e => editSplit(i,{period:e.target.value})} />
-                    {validMonth(row.period) && <span className="col-span-2">{periodRange(row.period,settings).label}</span>}
-                    <label>Disisihkan
-                      <input type="text" inputMode="decimal" className="w-full" placeholder="Seluruhnya"
-                        value={row.input} onChange={e => editSplit(i,{input:e.target.value})} />
-                    </label>
-                    <label>Pos
-                      <select className="w-full" value={row.categoryId ?? ''} onChange={e => editSplit(i,{categoryId:e.target.value})}>
-                        <option value="">Belum dibagi</option>
-                        {categories.filter(c => c.type === 'expense').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                    </label>
-                    <button type="button" onClick={() => setSplits(prev => prev.filter((_,j) => i !== j))}>Lepas bagian</button>
+                {splits.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {splits.map((row, i) => (
+                      <div key={i} className="grid grid-cols-2 gap-2 p-2.5 rounded-[12px] ios-input-well type-note">
+                        <input
+                          type="month"
+                          className="col-span-2 bg-transparent text-[var(--text-primary)] outline-none"
+                          aria-label="Periode tujuan"
+                          min={period}
+                          value={row.period}
+                          onChange={e => editSplit(i, { period: e.target.value })}
+                        />
+                        <label className="text-[var(--text-secondary)]">
+                          Jumlah
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="w-full bg-transparent text-[var(--text-primary)] outline-none pt-0.5"
+                            placeholder="Semua"
+                            value={row.input}
+                            onChange={e => editSplit(i, { input: e.target.value })}
+                          />
+                        </label>
+                        <label className="text-[var(--text-secondary)]">
+                          Pos
+                          <select
+                            className="w-full bg-transparent text-[var(--text-primary)] outline-none pt-0.5"
+                            value={row.categoryId ?? ''}
+                            onChange={e => editSplit(i, { categoryId: e.target.value })}
+                          >
+                            <option value="">Belum dibagi</option>
+                            {categories.filter(c => c.type === 'expense').map(c => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setSplits(prev => prev.filter((_, j) => i !== j))}
+                          className="col-span-2 text-left text-[11px] font-semibold"
+                          style={{ color: 'var(--sys-red)' }}
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    ))}
+                    {allocations?.map((a, i) => validMonth(a.period) && (
+                      <p key={i} className="type-note text-[var(--text-secondary)] px-0.5">
+                        {monthName(a.period)} → {fmt(a.amount)}
+                      </p>
+                    ))}
+                    {allocations && remaining > 0 && (
+                      <p className="type-note text-[var(--text-secondary)] px-0.5">
+                        Sisa {monthName(period)}: {fmt(remaining)}
+                      </p>
+                    )}
                   </div>
-                ))}
-                <button type="button" onClick={() => setSplits(prev => [...prev, {period: prev.at(-1)?.period ?? period, input: ''}])}>
-                  + Bagi dana
-                </button>
-                {allocations?.map((a,i) => validMonth(a.period) && <p key={i}>{monthName(a.period)} → {fmt(a.amount)}</p>)}
-                {allocations && remaining > 0 && <p>Sisa untuk {monthName(period)} {fmt(remaining)}</p>}
-              </section>
+                )}
+              </div>
             )}
 
             {/* Account Pill Selector (Replaces broken OS <select> popup) */}
