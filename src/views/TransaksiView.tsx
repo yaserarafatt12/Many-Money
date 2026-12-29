@@ -465,17 +465,18 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
           ))}
         </section>
       )}
-      {subTab !== 'deskripsi' && <div className="pb-4">
+      {subTab !== 'deskripsi' && <div className="pb-3 space-y-2">
         {subTab !== 'bulanan' && <Funding onEdit={onEditTransaction} />}
-        <div className="money-line type-note font-semibold mb-1">
-          <span>Arus kas {subTab === 'bulanan' ? year : monthName(plan.key)}</span>
-          <span>{formatMoney(totals.net, settings.currency, true, dec)}</span>
+        <div className="flex items-center justify-between gap-2 px-1 text-[12px] tabular-nums">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-semibold" style={{ color: 'var(--sys-green)' }}>+{formatMoney(totals.income, settings.currency, true, dec)}</span>
+            <span className="font-semibold" style={{ color: 'var(--sys-red)' }}>-{formatMoney(totals.expense, settings.currency, true, dec)}</span>
+          </div>
+          {subTab === 'bulanan' && (
+            <span className="text-[var(--text-secondary)] font-semibold">{year} · {formatMoney(totals.net, settings.currency, true, dec)}</span>
+          )}
         </div>
-        <div className="money-strip type-note tabular-nums">
-          <div>Masuk <strong style={{color:'var(--sys-green)'}}>{formatMoney(totals.income, settings.currency, true, dec)}</strong></div>
-          <div>Keluar <strong style={{color:'var(--sys-red)'}}>{formatMoney(totals.expense, settings.currency, true, dec)}</strong></div>
-        </div>
-        {(hasActiveFilter || searchQuery || onlyFavorites) && <p className="type-note mt-2">
+        {(hasActiveFilter || searchQuery || onlyFavorites) && <p className="type-note px-1">
           Hasil filter daftar ({periodTransactions.length})
         </p>}
       </div>}
