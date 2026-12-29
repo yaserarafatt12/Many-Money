@@ -15,53 +15,69 @@ import {
   Zap,
 } from 'lucide-react';
 
-// Calm, harmonious tonal accents per category (never jarring/oversaturated)
+// Rich Apple-style gradient pairs per category
 export const CATEGORY_ACCENTS: Record<string, string> = {
-  'cat-makanan': '#E59866',
-  'cat-pendidikan': '#7D8CE0',
-  'cat-kebutuhan': '#63B8C8',
-  'cat-transport': '#6BA4E8',
-  'cat-kesehatan': '#DF7A7A',
-  'cat-hiburan': '#A98AD8',
-  'cat-belanja': '#D97B93',
-  'cat-lainnya-exp': '#8E8E93',
-  'cat-gaji': '#4CC38A',
-  'cat-kiriman': '#56B8A8',
-  'cat-bonus': '#6BA4E8',
-  'cat-lainnya-inc': '#4CC38A',
+  'cat-makanan': '#F59E0B',
+  'cat-pendidikan': '#6366F1',
+  'cat-kebutuhan': '#0EA5E9',
+  'cat-transport': '#3B82F6',
+  'cat-kesehatan': '#F43F5E',
+  'cat-hiburan': '#A855F7',
+  'cat-belanja': '#EC4899',
+  'cat-lainnya-exp': '#64748B',
+  'cat-gaji': '#10B981',
+  'cat-kiriman': '#14B8A6',
+  'cat-bonus': '#3B82F6',
+  'cat-lainnya-inc': '#22C55E',
+};
+
+const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
+  'cat-makanan': ['#FBBF24', '#EA580C'],
+  'cat-pendidikan': ['#818CF8', '#4F46E5'],
+  'cat-kebutuhan': ['#38BDF8', '#0284C7'],
+  'cat-transport': ['#60A5FA', '#2563EB'],
+  'cat-kesehatan': ['#FB7185', '#E11D48'],
+  'cat-hiburan': ['#C084FC', '#9333EA'],
+  'cat-belanja': ['#F472B6', '#DB2777'],
+  'cat-lainnya-exp': ['#94A3B8', '#475569'],
+  'cat-gaji': ['#34D399', '#059669'],
+  'cat-kiriman': ['#2DD4BF', '#0D9488'],
+  'cat-bonus': ['#60A5FA', '#2563EB'],
+  'cat-lainnya-inc': ['#4ADE80', '#16A34A'],
 };
 
 export const CategoryIcon: React.FC<{
   categoryId?: string;
   isTransfer?: boolean;
   className?: string;
-}> = ({ categoryId, isTransfer, className = 'w-[18px] h-[18px]' }) => {
-  if (isTransfer) return <ArrowLeftRight className={className} />;
+  strokeWidth?: number;
+}> = ({ categoryId, isTransfer, className = 'w-[18px] h-[18px]', strokeWidth = 2.2 }) => {
+  if (isTransfer) return <ArrowLeftRight className={className} strokeWidth={strokeWidth} />;
   switch (categoryId) {
     case 'cat-makanan':
-      return <Coffee className={className} />;
+      return <Coffee className={className} strokeWidth={strokeWidth} />;
     case 'cat-pendidikan':
-      return <GraduationCap className={className} />;
+      return <GraduationCap className={className} strokeWidth={strokeWidth} />;
     case 'cat-kebutuhan':
-      return <Zap className={className} />;
+      return <Zap className={className} strokeWidth={strokeWidth} />;
     case 'cat-transport':
-      return <Car className={className} />;
+      return <Car className={className} strokeWidth={strokeWidth} />;
     case 'cat-kesehatan':
-      return <HeartPulse className={className} />;
+      return <HeartPulse className={className} strokeWidth={strokeWidth} />;
     case 'cat-hiburan':
-      return <Gamepad2 className={className} />;
+      return <Gamepad2 className={className} strokeWidth={strokeWidth} />;
     case 'cat-belanja':
-      return <ShoppingBag className={className} />;
+      return <ShoppingBag className={className} strokeWidth={strokeWidth} />;
     case 'cat-kiriman':
-      return <Wallet className={className} />;
+      return <Wallet className={className} strokeWidth={strokeWidth} />;
     case 'cat-gaji':
-      return <Briefcase className={className} />;
+      return <Briefcase className={className} strokeWidth={strokeWidth} />;
     case 'cat-bonus':
-      return <Gift className={className} />;
+      return <Gift className={className} strokeWidth={strokeWidth} />;
     case 'cat-lainnya-inc':
-      return <Sparkles className={className} />;
+      return <Sparkles className={className} strokeWidth={strokeWidth} />;
     default:
-      return <Package className={className} />;
+      return <Package className={className} strokeWidth={strokeWidth} />;
   }
 };
 
@@ -70,25 +86,26 @@ export const CategoryBadge: React.FC<{
   type?: 'income' | 'expense' | 'transfer';
   size?: 'sm' | 'md';
 }> = ({ categoryId, type = 'expense', size = 'md' }) => {
-  const dim = size === 'sm' ? 'w-8 h-8 rounded-full' : 'w-10 h-10 rounded-full';
-  const iconCls = size === 'sm' ? 'w-[15px] h-[15px]' : 'w-[18px] h-[18px]';
-  const accent =
+  const dim = size === 'sm' ? 'w-8 h-8 rounded-[10px]' : 'w-10 h-10 rounded-[12px]';
+  const iconCls = size === 'sm' ? 'w-[15px] h-[15px]' : 'w-[19px] h-[19px]';
+  const [from, to] =
     type === 'transfer'
-      ? '#0A84FF'
-      : (categoryId && CATEGORY_ACCENTS[categoryId]) || '#8E8E93';
+      ? ['#38BDF8', '#2563EB']
+      : (categoryId && CATEGORY_GRADIENTS[categoryId]) || ['#94A3B8', '#475569'];
 
   return (
     <div
-      className={`${dim} flex items-center justify-center shrink-0`}
+      className={`${dim} flex items-center justify-center shrink-0 text-white`}
       style={{
-        backgroundColor: `${accent}20`,
-        color: accent,
+        background: `linear-gradient(145deg, ${from} 0%, ${to} 100%)`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 10px -2px ${to}66`,
       }}
     >
       <CategoryIcon
         categoryId={categoryId}
         isTransfer={type === 'transfer'}
         className={iconCls}
+        strokeWidth={2.25}
       />
     </div>
   );

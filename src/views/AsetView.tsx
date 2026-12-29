@@ -29,20 +29,21 @@ import { formatMoney } from '../utils/format';
 const GROUPS: {
   id: AccountGroup;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   color: string;
+  grad: [string, string];
 }[] = [
-  { id: 'cash', label: 'Tunai', icon: Banknote, color: '#4CC38A' },
-  { id: 'bank', label: 'Bank', icon: Building2, color: '#64A6F0' },
-  { id: 'card', label: 'Kartu', icon: CreditCard, color: '#A98AD8' },
-  { id: 'debit', label: 'Kartu debit', icon: CreditCard, color: '#63B8C8' },
-  { id: 'savings', label: 'Tabungan', icon: PiggyBank, color: '#E59866' },
-  { id: 'prepaid', label: 'Kartu prabayar', icon: Wallet, color: '#D97B93' },
-  { id: 'investment', label: 'Investasi', icon: TrendingUp, color: '#4CC38A' },
-  { id: 'overdraft', label: 'Rekening minus', icon: Landmark, color: '#E57373' },
-  { id: 'loan', label: 'Pinjaman', icon: Landmark, color: '#E5A454' },
-  { id: 'insurance', label: 'Asuransi', icon: Shield, color: '#7D8CE0' },
-  { id: 'other', label: 'Lainnya', icon: Wallet, color: '#8E8E93' },
+  { id: 'cash', label: 'Tunai', icon: Banknote, color: '#10B981', grad: ['#34D399', '#059669'] },
+  { id: 'bank', label: 'Bank', icon: Building2, color: '#3B82F6', grad: ['#60A5FA', '#2563EB'] },
+  { id: 'card', label: 'Kartu', icon: CreditCard, color: '#8B5CF6', grad: ['#A78BFA', '#6D28D9'] },
+  { id: 'debit', label: 'Kartu debit', icon: CreditCard, color: '#06B6D4', grad: ['#22D3EE', '#0891B2'] },
+  { id: 'savings', label: 'Tabungan', icon: PiggyBank, color: '#F59E0B', grad: ['#FBBF24', '#D97706'] },
+  { id: 'prepaid', label: 'Kartu prabayar', icon: Wallet, color: '#EC4899', grad: ['#F472B6', '#DB2777'] },
+  { id: 'investment', label: 'Investasi', icon: TrendingUp, color: '#10B981', grad: ['#4ADE80', '#16A34A'] },
+  { id: 'overdraft', label: 'Rekening minus', icon: Landmark, color: '#EF4444', grad: ['#F87171', '#DC2626'] },
+  { id: 'loan', label: 'Pinjaman', icon: Landmark, color: '#F97316', grad: ['#FB923C', '#EA580C'] },
+  { id: 'insurance', label: 'Asuransi', icon: Shield, color: '#6366F1', grad: ['#818CF8', '#4F46E5'] },
+  { id: 'other', label: 'Lainnya', icon: Wallet, color: '#64748B', grad: ['#94A3B8', '#475569'] },
 ];
 
 export const AsetView: React.FC = () => {
@@ -160,11 +161,11 @@ export const AsetView: React.FC = () => {
           </button>
         ) : (
           <h1 className="type-page font-bold tracking-[-0.025em] leading-none">
-            {settings.language === 'en' ? 'Assets' : 'Aset'}
+            {settings.language === 'en' ? 'Wallets' : 'Dompet'}
           </h1>
         )}
 
-        {editMode && <h1 className="type-section font-bold">Aset</h1>}
+        {editMode && <h1 className="type-section font-bold">Dompet</h1>}
 
         <div className="flex items-center gap-2">
           {!editMode && (
@@ -172,7 +173,7 @@ export const AsetView: React.FC = () => {
               type="button"
               onClick={() => setEditMode(true)}
               className="w-9 h-9 rounded-full ios-input-well flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-              aria-label="Edit aset"
+              aria-label="Edit dompet"
             >
               <Pencil className="w-[17px] h-[17px]" />
             </button>
@@ -181,7 +182,7 @@ export const AsetView: React.FC = () => {
             type="button"
             onClick={() => openModal()}
             className="w-9 h-9 rounded-full ios-input-well flex items-center justify-center text-[var(--text-primary)] transition"
-            aria-label="Tambah aset"
+            aria-label="Tambah dompet"
           >
             <Plus className="w-5 h-5" />
           </button>
@@ -191,7 +192,7 @@ export const AsetView: React.FC = () => {
       {/* Borderless Hero Net Worth */}
       <div className="px-1 pt-1 pb-6">
         <div className="type-note font-medium text-[var(--text-secondary)] mb-1">
-          {settings.language === 'en' ? 'Net Worth' : 'Kekayaan Bersih'}
+          {settings.language === 'en' ? 'Total Money' : 'Total Uang'}
         </div>
         <div className="type-amount font-bold tabular-nums tracking-[-0.035em] leading-[1.08] mb-3">
           {formatMoney(summary.total, settings.currency, true, dec)}
@@ -199,7 +200,7 @@ export const AsetView: React.FC = () => {
         <div className="money-strip type-note tabular-nums">
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-secondary)]">
-              {settings.language === 'en' ? 'Assets' : 'Total Aset'}
+              {settings.language === 'en' ? 'Available' : 'Saldo Ada'}
             </span>
             <span className="font-semibold" style={{ color: 'var(--sys-green)' }}>
               {formatMoney(summary.assets, settings.currency, true, dec)}
@@ -207,7 +208,7 @@ export const AsetView: React.FC = () => {
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-secondary)]">
-              {settings.language === 'en' ? 'Liabilities' : 'Liabilitas'}
+              {settings.language === 'en' ? 'Minus' : 'Minus'}
             </span>
             <span className="font-semibold" style={{ color: 'var(--sys-red)' }}>
               {formatMoney(summary.liabilities, settings.currency, true, dec)}
@@ -281,13 +282,13 @@ export const AsetView: React.FC = () => {
                             </button>
                           ) : (
                             <div
-                              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                              className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 text-white"
                               style={{
-                                backgroundColor: `${grp.color}20`,
-                                color: grp.color,
+                                background: `linear-gradient(145deg, ${grp.grad[0]} 0%, ${grp.grad[1]} 100%)`,
+                                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 10px -2px ${grp.grad[1]}66`,
                               }}
                             >
-                              <Icon className="w-[17px] h-[17px]" />
+                              <Icon className="w-[18px] h-[18px]" strokeWidth={2.2} />
                             </div>
                           )}
 
@@ -361,7 +362,7 @@ export const AsetView: React.FC = () => {
                             </div>
                             <div>
                               <div className="type-label text-[var(--text-tertiary)]">
-                                Belum
+                                Tertunda
                               </div>
                               <div className="type-note font-semibold">
                                 {formatMoney(acc.unpaid || 0, settings.currency, true, dec)}
@@ -418,7 +419,7 @@ export const AsetView: React.FC = () => {
               <div className="w-9 h-1 rounded-full bg-[var(--text-tertiary)]/50 mx-auto mb-4 sm:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h3 className="type-section font-bold">
-                  {editingAccount ? 'Edit Aset' : 'Tambah Aset'}
+                  {editingAccount ? 'Edit Dompet' : 'Tambah Dompet'}
                 </h3>
                 <button
                   type="button"
@@ -520,7 +521,7 @@ export const AsetView: React.FC = () => {
                 onClick={handleSave}
                 className="w-full py-3.5 rounded-[14px] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold type-body active:opacity-85 transition"
               >
-                Simpan Aset
+                Simpan Dompet
               </button>
             </motion.div>
           </div>
@@ -548,7 +549,7 @@ export const AsetView: React.FC = () => {
             >
               <div className="ios-sheet rounded-[20px] max-h-[65vh] overflow-y-auto no-scrollbar divide-y ios-divider">
                 <div className="px-5 py-3 type-note font-semibold text-[var(--text-secondary)]">
-                  Grup aset
+                  Jenis dompet
                 </div>
                 {GROUPS.map((g) => {
                   const selected = g.id === group;

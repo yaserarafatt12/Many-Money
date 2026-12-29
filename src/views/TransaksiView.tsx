@@ -1170,7 +1170,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 {[
                   { id: 'income' as const, label: 'Pendapatan' },
                   { id: 'expense' as const, label: 'Pengeluaran' },
-                  { id: 'account' as const, label: 'Aset' },
+                  { id: 'account' as const, label: 'Dompet' },
                 ].map((tb) => {
                   const active = filterTab === tb.id;
                   return (

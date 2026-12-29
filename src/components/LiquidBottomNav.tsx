@@ -30,7 +30,7 @@ const NAV_ITEMS: {
 }[] = [
   { id: 'transaksi', label: 'Transaksi', icon: ReceiptText },
   { id: 'statistik', label: 'Statistik', icon: PieChart },
-  { id: 'aset', label: 'Aset', icon: Wallet },
+  { id: 'aset', label: 'Dompet', icon: Wallet },
   { id: 'lainnya', label: 'Menu', icon: SlidersHorizontal },
 ];
 

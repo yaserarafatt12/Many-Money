@@ -786,7 +786,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             <div className="space-y-3 mb-4">
               <div>
                 <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
-                  {type === 'transfer' ? 'Dari Aset' : 'Aset'}
+                  {type === 'transfer' ? 'Dari Dompet' : 'Dompet'}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {accounts.map((a) => {
@@ -812,7 +812,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               {type === 'transfer' && (
                 <div>
                   <span className="type-label font-medium text-[var(--text-secondary)] block mb-2 px-0.5">
-                    Ke Aset
+                    Ke Dompet
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {accounts.map((a) => {
